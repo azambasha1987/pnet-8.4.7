@@ -26,16 +26,16 @@ def test_dry_qemu_mac_hook():
         return
 
     with tempfile.TemporaryDirectory() as tmp:
-        lab_uuid = "11111111-2222-3333-4444-555555555555"
-        run_dir = os.path.join(tmp, "opt", "unetlab", "tmp", "0", lab_uuid, "1")
+        lab_session = "42"
+        run_dir = os.path.join(tmp, "opt", "unetlab", "tmp", lab_session, "1")
         data_root = os.path.join(tmp, "data")
         real_bin = os.path.join(tmp, "usr_bin")
         os.makedirs(run_dir, exist_ok=True)
-        os.makedirs(os.path.join(data_root, "first-mac"), exist_ok=True)
+        os.makedirs(os.path.join(data_root, "first-mac", "by-session"), exist_ok=True)
         os.makedirs(real_bin, exist_ok=True)
 
-        with open(os.path.join(data_root, "first-mac", f"{lab_uuid}.json"), "w", encoding="utf-8") as f:
-            json.dump({"lab_id": lab_uuid, "nodes": {"1": {"first_mac": "00:0c:29:aa:bb:01", "interfaces": {"0": "00:0c:29:aa:bb:01", "1": "00:1b:17:cc:dd:02"}}}}, f)
+        with open(os.path.join(data_root, "first-mac", "by-session", f"{lab_session}.json"), "w", encoding="utf-8") as f:
+            json.dump({"lab_session": lab_session, "nodes": {"1": {"first_mac": "00:0c:29:aa:bb:01", "interfaces": {"0": "00:0c:29:aa:bb:01", "1": "00:1b:17:cc:dd:02"}}}}, f)
 
         mock_qemu = os.path.join(real_bin, "qemu-system-x86_64")
         with open(mock_qemu, "w", encoding="utf-8", newline="\n") as f:
@@ -141,29 +141,37 @@ def test_dry_sandbox_cycle():
             if not win_no_symlink:
                 assert os.path.islink(qbin), "qemu-system-x86_64 must stay a symlink (Azam/Patches rule)"
             assert "trust_forwarded = yes" in open(webd_conf, encoding="utf-8").read(), "webd.conf trust_forwarded not set"
-            assert "AIRMESH-SHIM" in open(airhandler_py, encoding="utf-8").read(), "airhandler-shim.py not installed"
+            assert hashlib.sha256(open(airhandler_py, "rb").read()).hexdigest() == orig_ah_sha, "stock airhandler.py must stay untouched in sidecar mode!"
             assert os.path.isfile(os.path.join(sandbox, "usr/local/bin/pnetctl")), "pnetctl missing"
             assert os.path.isfile(os.path.join(sandbox, "usr/local/sbin/pnet-airmesh")), "pnet-airmesh missing"
             assert os.path.isfile(os.path.join(sandbox, "opt/unetlab/html/ext/docs/index.html")), "offline API docs missing"
             assert os.path.isfile(os.path.join(sandbox, "opt/unetlab/html/ext/main-ext/tokens-v2.js")), "tokens-v2.js missing"
             assert os.path.isfile(os.path.join(sandbox, "opt/unetlab/html/ext/lab-ext/wireless-studio.js")), "wireless-studio.js missing"
 
-            subprocess.run([sys.executable, applier, "--rollback", "--root", sandbox], check=True)
-            assert hashlib.sha256(open(airhandler_py, "rb").read()).hexdigest() == orig_ah_sha, "airhandler.py not restored byte-for-byte after rollback!"
-            if not win_no_symlink:
-                assert os.readlink(qbin) == "/usr/bin/qemu-system-x86_64", "QEMU symlink not restored after rollback"
-            else:
-                assert "#!/bin/sh" in open(qbin, encoding="utf-8").read(), "QEMU file not restored after rollback"
-            assert not os.path.exists(os.path.join(sandbox, "opt/unetlab/html/ext")), "/ext UI directory not cleaned up"
-
-            # Also verify automatic /etc/pnetlab/role.conf satellite detection without --satellite
+            # Verify standalone -> satellite transition strips ALL Master-only artifacts
             with open(os.path.join(sandbox, "etc/pnetlab/role.conf"), "w", encoding="utf-8") as rf:
                 rf.write("role = satellite\n")
             subprocess.run([sys.executable, applier, "--apply", "--skip-manifest", "--root", sandbox], check=True)
             subprocess.run([sys.executable, applier, "--check", "--root", sandbox], check=True)
             assert os.path.isfile(os.path.join(sandbox, "etc/eve-pnet/satellite.mode")), "satellite.mode not created from role.conf"
-            assert os.path.isfile(os.path.join(sandbox, "usr/local/sbin/pnet-airmesh")), "pnet-airmesh must be deployed on satellite"
-            assert not os.path.isfile(os.path.join(sandbox, "usr/local/sbin/pnet-extd")), "pnet-extd should not be deployed on satellite"
+            assert os.path.isfile(os.path.join(sandbox, "usr/local/sbin/pnet-airmesh")), "pnet-airmesh must stay on satellite"
+            for gone in ("usr/local/sbin/pnet-extd", "usr/local/bin/pnetctl", "usr/local/bin/dc",
+                         "usr/local/share/eve-pnet/gitleaks-pnetlab.toml", "opt/unetlab/html/ext",
+                         "etc/default/eve-pnet", "etc/systemd/system/pnet-extd.service"):
+                assert not os.path.exists(os.path.join(sandbox, gone)), f"Master artifact leaked onto satellite: {gone}"
+            assert hashlib.sha256(open(airhandler_py, "rb").read()).hexdigest() == orig_ah_sha, "stock airhandler.py altered on satellite!"
+
+            # Restore master role and verify full rollback leaves stock airhandler.py untouched
+            with open(os.path.join(sandbox, "etc/pnetlab/role.conf"), "w", encoding="utf-8") as rf:
+                rf.write("role = master\n")
+            subprocess.run([sys.executable, applier, "--apply", "--skip-manifest", "--root", sandbox], check=True)
+            subprocess.run([sys.executable, applier, "--rollback", "--root", sandbox], check=True)
+            assert hashlib.sha256(open(airhandler_py, "rb").read()).hexdigest() == orig_ah_sha, "airhandler.py altered after rollback!"
+            if not win_no_symlink:
+                assert os.readlink(qbin) == "/usr/bin/qemu-system-x86_64", "QEMU symlink not restored after rollback"
+            else:
+                assert "#!/bin/sh" in open(qbin, encoding="utf-8").read(), "QEMU file not restored after rollback"
+            assert not os.path.exists(os.path.join(sandbox, "opt/unetlab/html/ext")), "/ext UI directory not cleaned up"
         finally:
             for d in created_dummies:
                 if os.path.isfile(d):
@@ -197,7 +205,6 @@ def test_dry_v2_assets():
     for rel in (
         "overlays/gitleaks-pnetlab.toml",
         "overlays/c9800-eem-trustpoint.cfg",
-        "overlays/airhandler-shim.py",
         "overlays/airduct-fixtures/single_port.json",
         "overlays/airduct-fixtures/split_port.json",
         "services/pnet-airmesh.service",

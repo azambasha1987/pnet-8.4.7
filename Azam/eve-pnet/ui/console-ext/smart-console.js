@@ -71,7 +71,7 @@ export function initSmartConsole() {
       ['Split Output Diff', openDiffDrawer],
       ['Broadcast Input', openBroadcastDrawer],
       ['Custom Triggers', openTriggersDrawer],
-      ['VNC Paste / Controls', openVNCControlsDrawer],
+      ['VNC Macro / Scaling', openVNCControlsDrawer],
     ];
     for (const [label, fn] of buttons) {
       const b = document.createElement('button');

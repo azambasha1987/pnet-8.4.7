@@ -22,9 +22,7 @@ if [ "${_EVE_PNET_MAC_DONE:-0}" = "1" ]; then
 fi
 export _EVE_PNET_MAC_DONE=1
 
-# Resolve run directory:
-#  - PNETLab 8.4.6: /opt/unetlab/tmp/<lab_session>/<node_session>
-#  - Legacy layout: /opt/unetlab/tmp/<pod>/<lab-uuid>/<node-id>
+# Resolve PNETLab 8.4.7 run directory: /opt/unetlab/tmp/<lab_session>/<node_session>
 CUR_DIR="$PWD"
 NODE_KEY="${CUR_DIR##*/}"
 PARENT_DIR="${CUR_DIR%/*}"
@@ -34,8 +32,6 @@ DATA_ROOT="${EVE_PNET_DATA_ROOT:-/opt/unetlab/data/eve-pnet}"
 MAC_JSON=""
 if [[ "$LAB_KEY" =~ ^[0-9]+$ ]] && [ -f "${DATA_ROOT}/first-mac/by-session/${LAB_KEY}.json" ]; then
     MAC_JSON="${DATA_ROOT}/first-mac/by-session/${LAB_KEY}.json"
-elif [[ "$LAB_KEY" =~ ^[0-9a-fA-F-]{36}$ ]] && [ -f "${DATA_ROOT}/first-mac/${LAB_KEY,,}.json" ]; then
-    MAC_JSON="${DATA_ROOT}/first-mac/${LAB_KEY,,}.json"
 fi
 
 # Extract -uuid <node_uuid> as secondary lookup key

@@ -101,13 +101,6 @@ def backup_and_write_text(dst, text, mode, backup_root, sys_root="/", dry_run=Fa
     os.replace(tmp, dst)
 
 
-def is_apache_active(root="/"):
-    if root != "/":
-        return False
-    rc, out, _ = run_cmd(["systemctl", "is-active", "apache2"], root=root)
-    return rc == 0 and out == "active"
-
-
 def is_satellite_role(root="/"):
     """Return True when /etc/pnetlab/role.conf configures role = satellite."""
     role_conf = pjoin(root, "/etc/pnetlab/role.conf")
@@ -279,7 +272,6 @@ def apply_all(args):
         ("overlays/eve-pnet-relay-fw", "/usr/local/sbin/eve-pnet-relay-fw", 0o755),
         ("services/pnet-airmesh.service", "/etc/systemd/system/pnet-airmesh.service", 0o644),
         ("overlays/eve-pnet-qemu-mac-hook", "/usr/local/sbin/eve-pnet-qemu-mac-hook", 0o755),
-        ("overlays/gitleaks-pnetlab.toml", "/usr/local/share/eve-pnet/gitleaks-pnetlab.toml", 0o644),
         ("overlays/c9800-eem-trustpoint.cfg", "/usr/local/share/eve-pnet/c9800-eem-trustpoint.cfg", 0o644),
         ("overlays/c9800-cvap-bootstrap.py", "/usr/local/share/eve-pnet/c9800-cvap-bootstrap.py", 0o755),
         ("system/eve-pnet-selfheal", "/usr/local/sbin/eve-pnet-selfheal", 0o755),
@@ -297,32 +289,17 @@ def apply_all(args):
     if os.path.isdir(fix_src) and not dry:
         _atomic_swap_tree(fix_src, fix_dst)
 
-    # Fail-closed Wire-Parity Gate before swapping /opt/unetlab/scripts/airhandler.py -> airhandler-shim.py
-    shim_src = os.path.join(SCRIPT_DIR, "overlays", "airhandler-shim.py")
+    # Sidecar Wire-Parity check (8.4.7 native airhandler.py is always preserved for walls, TX power & CPU pinning)
     airhandler_dst = pjoin(root, "/opt/unetlab/scripts/airhandler.py")
-    if os.path.isfile(shim_src) and (os.path.isfile(airhandler_dst) or os.path.isdir(os.path.dirname(airhandler_dst))):
-        if root == "/" and os.name != "nt" and not getattr(args, "enable_airmesh_shim", False):
-            rc, out, err = run_cmd([
-                "/usr/local/sbin/pnet-airmesh", "--shadow-check",
-                "--fixtures", "/usr/local/share/eve-pnet/airduct-fixtures",
-            ], root=root)
-            if rc == 0:
-                print("[OK] pnet-airmesh --shadow-check passed; keeping stock airhandler.py (sidecar mode; pass --enable-airmesh-shim to swap).")
-            else:
-                print(f"[WARN] pnet-airmesh --shadow-check failed (rc={rc}): {err or out}; keeping stock airhandler.py.")
+    if root == "/" and os.name != "nt" and os.path.isfile(airhandler_dst):
+        rc, out, err = run_cmd([
+            "/usr/local/sbin/pnet-airmesh", "--shadow-check",
+            "--fixtures", "/usr/local/share/eve-pnet/airduct-fixtures",
+        ], root=root)
+        if rc == 0:
+            print("[OK] pnet-airmesh --shadow-check passed; keeping stock airhandler.py (sidecar mode).")
         else:
-            shadow_ok = True
-            if root == "/" and os.name != "nt":
-                rc, out, err = run_cmd([
-                    "/usr/local/sbin/pnet-airmesh", "--shadow-check",
-                    "--fixtures", "/usr/local/share/eve-pnet/airduct-fixtures",
-                ], root=root)
-                if rc != 0:
-                    shadow_ok = False
-                    print(f"[WARN] pnet-airmesh --shadow-check failed (rc={rc}): {err or out}; keeping original airhandler.py")
-            if shadow_ok:
-                atomic_copy(shim_src, airhandler_dst, 0o755, dry_run=dry, backup_root=backup_root, sys_root=root)
-                print("[OK] Installed airhandler-shim.py (wire-parity gate passed; original backed up).")
+            print(f"[WARN] pnet-airmesh --shadow-check failed (rc={rc}): {err or out}; keeping stock airhandler.py.")
 
     # Stage self-contained bundle under /usr/local/lib/eve-pnet/ for APT self-heal
     # (Skip when already executing directly from the staged directory to avoid SameFileError / self-wipe.)
@@ -359,7 +336,7 @@ def apply_all(args):
                     with open(relay_env, "w", encoding="utf-8", newline="\n") as f:
                         f.write(rtxt + sep + "AIRMESH_HOST_ID=1\n")
                     os.chmod(relay_env, 0o600)
-            # Reconcile standalone->satellite transitions cleanly (tear down Master HTTP proxy)
+            # Reconcile standalone->satellite transitions cleanly (tear down Master HTTP proxy & remove Master-only artifacts)
             if os.path.isfile(sock_override):
                 os.remove(sock_override)
                 try:
@@ -367,6 +344,35 @@ def apply_all(args):
                 except OSError:
                     pass
                 set_webd_trust_forwarded(pjoin(root, "/etc/pnetlab/webd.conf"), False, backup_root, sys_root=root, dry_run=dry)
+            for sat_drop in (
+                "/usr/local/sbin/pnet-extd",
+                "/usr/local/bin/pnetctl",
+                "/usr/local/bin/dc",
+                "/usr/local/share/eve-pnet/gitleaks-pnetlab.toml",
+                "/etc/default/eve-pnet",
+                "/etc/systemd/system/pnet-extd.service",
+                "/etc/systemd/system/eve-pnet-failsafe.service",
+                "/etc/systemd/system/eve-pnet-netapply.service",
+                "/etc/systemd/system/docker.service.d/90-eve-pnet-nat.conf",
+                "/opt/unetlab/html/templates/intel/docker_dind.yml",
+                "/opt/unetlab/html/templates/amd/docker_dind.yml",
+            ):
+                sp = pjoin(root, sat_drop)
+                if os.path.lexists(sp):
+                    os.remove(sp)
+            ext_ui_sat = pjoin(root, "/opt/unetlab/html/ext")
+            if os.path.isdir(ext_ui_sat):
+                shutil.rmtree(ext_ui_sat)
+            man_sat = pjoin(root, "/opt/unetlab/scripts/docker-template-manifest.sha256")
+            if os.path.isfile(man_sat):
+                with open(man_sat, "r", encoding="utf-8", errors="replace") as mf:
+                    lines = mf.readlines()
+                kept = [ln for ln in lines if "docker_dind.yml" not in ln]
+                if len(kept) != len(lines):
+                    tmp_m = f"{man_sat}.tmp.{os.getpid()}"
+                    with open(tmp_m, "w", encoding="utf-8", newline="\n") as mf:
+                        mf.writelines(kept)
+                    os.replace(tmp_m, man_sat)
         if root == "/" and not dry:
             run_cmd(["systemctl", "disable", "--now", "pnet-extd.service", "eve-pnet-failsafe.service", "eve-pnet-netapply.service"], root=root)
             run_cmd(["systemctl", "unmask", "pnetlab-webd.socket"], root=root)
@@ -391,6 +397,7 @@ def apply_all(args):
         ("services/90-eve-pnet-nat.conf", "/etc/systemd/system/docker.service.d/90-eve-pnet-nat.conf", 0o644),
         ("overlays/docker_dind.yml", "/opt/unetlab/html/templates/intel/docker_dind.yml", 0o644),
         ("overlays/docker_dind.yml", "/opt/unetlab/html/templates/amd/docker_dind.yml", 0o644),
+        ("overlays/gitleaks-pnetlab.toml", "/usr/local/share/eve-pnet/gitleaks-pnetlab.toml", 0o644),
     ]:
         src = os.path.join(SCRIPT_DIR, src_rel)
         if os.path.isfile(src):
@@ -410,41 +417,27 @@ def apply_all(args):
         run_cmd(["/opt/unetlab/scripts/pnetlab-template-sign", "intel/docker_dind.yml"], root=root)
         run_cmd(["/opt/unetlab/scripts/pnetlab-template-sign", "amd/docker_dind.yml"], root=root)
 
-    # Configure ingress (Apache coexistence vs Pure-Go :443 owner)
-    apache_up = is_apache_active(root=root)
+    # Configure Pure-Go :443/:80 ingress (pnet-extd -> pnetlab-webd loopback; PNetLab 8.4.7 has no apache2)
     env_path = pjoin(root, "/etc/default/eve-pnet")
     webd_conf = pjoin(root, "/etc/pnetlab/webd.conf")
-
-    if apache_up:
-        env_body = "EVE_PNET_LISTEN=127.0.0.1:8028\nEVE_PNET_HTTP_REDIRECT=\nEVE_PNET_NO_TLS=1\n"
-        backup_and_write_text(env_path, env_body, 0o644, backup_root, sys_root=root, dry_run=dry)
-        sock_override = pjoin(root, "/etc/systemd/system/pnetlab-webd.socket.d/override.conf")
-        if not dry and os.path.isfile(sock_override):
-            os.remove(sock_override)
-            try:
-                os.rmdir(os.path.dirname(sock_override))
-            except OSError:
-                pass
-        print("[OK] Detected active Apache reverse proxy: pnet-extd configured on 127.0.0.1:8028.")
-    else:
-        env_body = "EVE_PNET_LISTEN=:443\nEVE_PNET_HTTP_REDIRECT=:80\nEVE_PNET_NO_TLS=0\n"
-        backup_and_write_text(env_path, env_body, 0o644, backup_root, sys_root=root, dry_run=dry)
-        set_webd_trust_forwarded(webd_conf, True, backup_root, sys_root=root, dry_run=dry)
-        sock_override = pjoin(root, "/etc/systemd/system/pnetlab-webd.socket.d/override.conf")
-        sock_body = "[Socket]\nListenStream=\nListenStream=127.0.0.1:8443\nListenStream=127.0.0.1:8080\n"
-        if not dry:
-            os.makedirs(os.path.dirname(sock_override), exist_ok=True)
-            with open(sock_override, "w", encoding="utf-8", newline="\n") as sf:
-                sf.write(sock_body)
-        if root == "/" and not dry:
-            run_cmd(["systemctl", "stop", "pnetlab-webd.service", "pnetlab-webd.socket"], root=root)
-            run_cmd(["systemctl", "unmask", "pnetlab-webd.socket"], root=root)
-            run_cmd(["systemctl", "daemon-reload"], root=root)
-            run_cmd(["systemctl", "reset-failed", "pnetlab-webd.service", "pnetlab-webd.socket"], root=root)
-            run_cmd(["systemctl", "enable", "pnetlab-webd.socket"], root=root)
-            run_cmd(["systemctl", "start", "pnetlab-webd.socket"], root=root)
-            run_cmd(["systemctl", "start", "pnetlab-webd.service"], root=root)
-        print("[OK] Configured Pure-Go ingress: pnet-extd (:443/:80) -> pnetlab-webd (loopback 127.0.0.1:8024; socket override 127.0.0.1:8443/8080).")
+    env_body = "EVE_PNET_LISTEN=:443\nEVE_PNET_HTTP_REDIRECT=:80\nEVE_PNET_NO_TLS=0\n"
+    backup_and_write_text(env_path, env_body, 0o644, backup_root, sys_root=root, dry_run=dry)
+    set_webd_trust_forwarded(webd_conf, True, backup_root, sys_root=root, dry_run=dry)
+    sock_override = pjoin(root, "/etc/systemd/system/pnetlab-webd.socket.d/override.conf")
+    sock_body = "[Socket]\nListenStream=\nListenStream=127.0.0.1:8443\nListenStream=127.0.0.1:8080\n"
+    if not dry:
+        os.makedirs(os.path.dirname(sock_override), exist_ok=True)
+        with open(sock_override, "w", encoding="utf-8", newline="\n") as sf:
+            sf.write(sock_body)
+    if root == "/" and not dry:
+        run_cmd(["systemctl", "stop", "pnetlab-webd.service", "pnetlab-webd.socket"], root=root)
+        run_cmd(["systemctl", "unmask", "pnetlab-webd.socket"], root=root)
+        run_cmd(["systemctl", "daemon-reload"], root=root)
+        run_cmd(["systemctl", "reset-failed", "pnetlab-webd.service", "pnetlab-webd.socket"], root=root)
+        run_cmd(["systemctl", "enable", "pnetlab-webd.socket"], root=root)
+        run_cmd(["systemctl", "start", "pnetlab-webd.socket"], root=root)
+        run_cmd(["systemctl", "start", "pnetlab-webd.service"], root=root)
+    print("[OK] Configured Pure-Go ingress: pnet-extd (:443/:80) -> pnetlab-webd (loopback 127.0.0.1:8024; socket override 127.0.0.1:8443/8080).")
 
     if root == "/" and not dry:
         run_cmd(["systemctl", "daemon-reload"], root=root)
@@ -488,7 +481,6 @@ def check_state(args):
     for p in ("/usr/local/sbin/pnet-extctl", "/usr/local/sbin/pnet-airmesh",
               "/usr/local/sbin/eve-pnet-relay-fw",
               "/etc/systemd/system/pnet-airmesh.service",
-              "/usr/local/share/eve-pnet/gitleaks-pnetlab.toml",
               "/usr/local/share/eve-pnet/c9800-eem-trustpoint.cfg",
               "/usr/local/sbin/eve-pnet-qemu-mac-hook",
               "/etc/apt/apt.conf.d/99-zz-eve-pnet-patches", "/etc/systemd/system/eve-pnet-postupgrade.path"):
@@ -512,6 +504,7 @@ def check_state(args):
             failures.append(f"QEMU binary replaced (not symlinked to mac-hook): {qbin}")
     if not is_sat:
         for p in ("/usr/local/sbin/pnet-extd", "/usr/local/bin/pnetctl", "/usr/local/bin/dc",
+                  "/usr/local/share/eve-pnet/gitleaks-pnetlab.toml",
                   "/opt/unetlab/html/ext/loader.js",
                   "/opt/unetlab/html/ext/main-ext/tokens-v2.js",
                   "/opt/unetlab/html/ext/main-ext/api-docs-nav.js",
@@ -533,15 +526,14 @@ def check_state(args):
             mtxt = open(man_p, "r", encoding="utf-8", errors="ignore").read()
             if "docker_dind.yml" not in mtxt:
                 failures.append("docker_dind.yml missing from docker-template-manifest.sha256")
-        if not is_apache_active(root=root):
-            sock_ov = pjoin(root, "/etc/systemd/system/pnetlab-webd.socket.d/override.conf")
-            if not os.path.isfile(sock_ov):
-                failures.append("missing /etc/systemd/system/pnetlab-webd.socket.d/override.conf")
-            wconf = pjoin(root, "/etc/pnetlab/webd.conf")
-            if os.path.isfile(wconf):
-                wtxt = open(wconf, "r", encoding="utf-8", errors="ignore").read()
-                if not re.search(r"(?m)^[ \t]*trust_forwarded[ \t]*=[ \t]*yes[ \t]*$", wtxt):
-                    failures.append("webd.conf missing trust_forwarded = yes")
+        sock_ov = pjoin(root, "/etc/systemd/system/pnetlab-webd.socket.d/override.conf")
+        if not os.path.isfile(sock_ov):
+            failures.append("missing /etc/systemd/system/pnetlab-webd.socket.d/override.conf")
+        wconf = pjoin(root, "/etc/pnetlab/webd.conf")
+        if os.path.isfile(wconf):
+            wtxt = open(wconf, "r", encoding="utf-8", errors="ignore").read()
+            if not re.search(r"(?m)^[ \t]*trust_forwarded[ \t]*=[ \t]*yes[ \t]*$", wtxt):
+                failures.append("webd.conf missing trust_forwarded = yes")
         if root == "/":
             for unit in ("pnet-extd.service", "pnet-airmesh.service", "pnetlab-webd.socket", "pnetlab-webd.service", "eve-pnet-postupgrade.path"):
                 rc, out, _ = run_cmd(["systemctl", "is-active", unit], root=root)
@@ -602,7 +594,6 @@ def rollback_all(args):
         "/usr/local/sbin/eve-pnet-selfheal",
         "/usr/local/bin/pnetctl",
         "/usr/local/bin/dc",
-        "/opt/unetlab/scripts/airhandler.py",
         "/etc/apt/apt.conf.d/99-zz-eve-pnet-patches",
         "/etc/apt/apt.conf.d/99-eve-pnet-patches",
         "/etc/default/eve-pnet",
@@ -653,8 +644,7 @@ def rollback_all(args):
         run_cmd(["systemctl", "unmask", "pnetlab-webd.socket"], root=root)
         run_cmd(["systemctl", "daemon-reload"], root=root)
         run_cmd(["systemctl", "reset-failed", "pnetlab-webd.service", "pnetlab-webd.socket"], root=root)
-        if not is_apache_active(root=root):
-            run_cmd(["systemctl", "start", "pnetlab-webd.socket"], root=root)
+        run_cmd(["systemctl", "start", "pnetlab-webd.socket"], root=root)
         run_cmd(["systemctl", "start", "pnetlab-webd.service"], root=root)
 
     print("[OK] Rollback complete — stock PNETLab state restored cleanly.")
@@ -670,7 +660,6 @@ def main():
     ap.add_argument("--quiesce-ingress", action="store_true")
     ap.add_argument("--reconcile", action="store_true")
     ap.add_argument("--satellite", action="store_true")
-    ap.add_argument("--enable-airmesh-shim", action="store_true", help="Swap /opt/unetlab/scripts/airhandler.py to airhandler-shim.py (NOT recommended on 8.4.7: bypasses native walls, per-node TX power & AIRHANDLER_CPU pinning)")
     ap.add_argument("--skip-manifest", action="store_true")
     ap.add_argument("--root", default="/", help="Target root path (default '/', use sandbox path for dry tests)")
     args = ap.parse_args()

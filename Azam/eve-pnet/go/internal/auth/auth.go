@@ -418,7 +418,7 @@ func (c *Client) AuthenticatePAT(r *http.Request) (*UserInfo, *pat.Record, error
 	}, rec, nil
 }
 
-// Authenticate validates incoming pnl_pat_* Bearer token, native 8.4.6 Bearer token (/api/v1/me),
+// Authenticate validates incoming pnl_pat_* Bearer token, native 8.4.7 Bearer token (/api/v1/me),
 // or session cookie against 127.0.0.1:8024/api/auth.
 func (c *Client) Authenticate(r *http.Request) (*UserInfo, error) {
 	if raw := ExtractBearer(r); raw != "" {
@@ -661,7 +661,7 @@ func (c *Client) PostUpstreamJSON(r *http.Request, path string, payload any) (in
 	return resp.StatusCode, respBytes, err
 }
 
-// IsAdmin checks administrative privilege (in PNETLab 8.4.6 role "0" is Administrator).
+// IsAdmin checks administrative privilege (in PNETLab 8.4.7 role "0" is Administrator).
 func IsAdmin(u *UserInfo) bool {
 	if u == nil {
 		return false

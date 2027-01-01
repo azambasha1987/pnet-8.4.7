@@ -1099,7 +1099,7 @@ func (s *Service) BuildOpenAPI31() map[string]any {
 			"tags":             []string{rd.Tag},
 			"summary":          rd.Summary,
 			"x-required-scope": rd.Scope,
-			"x-since":          "2.0.0-8.4.6",
+			"x-since":          "2.0.0-8.4.7",
 			"responses": map[string]any{
 				"200": map[string]any{"description": "Success"},
 				"401": map[string]any{"description": "Unauthorized"},

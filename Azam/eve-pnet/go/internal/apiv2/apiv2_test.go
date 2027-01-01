@@ -39,7 +39,7 @@ func TestOpenAPICoversAllRoutesAndReliabilityHeaders(t *testing.T) {
 	}
 	ac := auth.NewClient("http://127.0.0.1:1", "")
 	ac.PATs = ps
-	svc := NewService("2.0.0-8.4.6", "http://127.0.0.1:1", dir, ac, ps)
+	svc := NewService("2.0.0-8.4.7", "http://127.0.0.1:1", dir, ac, ps)
 
 	// OpenAPI 3.1 served unauthenticated.
 	req := httptest.NewRequest(http.MethodGet, "/api/v2/openapi.json", nil)
@@ -176,7 +176,7 @@ func TestIdempotencyCacheBoundedAndEvictsExpired(t *testing.T) {
 	defer ps.Close()
 	ac := auth.NewClient("http://127.0.0.1:1", "")
 	ac.PATs = ps
-	svc := NewService("2.0.0-8.4.6", "http://127.0.0.1:1", dir, ac, ps)
+	svc := NewService("2.0.0-8.4.7", "http://127.0.0.1:1", dir, ac, ps)
 	defer svc.Close()
 
 	_, rawAdmin, err := ps.Create("admin", "0", 1, true, pat.CreateRequest{Name: "adm2", Preset: "full-admin", ExpiresDays: 30, RPMLimit: 5000})
