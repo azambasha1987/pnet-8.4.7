@@ -1314,6 +1314,30 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
         else:
             ok_count += 1
 
+    # 14b. Ensure IOL binaries (/opt/unetlab/addons/iol/bin/*.bin) are executable (0755)
+    # Prevents silent satellite/master boot failures ("iol_wrapper ERR: ... is not executable")
+    iol_bin_dir = "/opt/unetlab/addons/iol/bin"
+    if os.path.isdir(iol_bin_dir):
+        non_exec_bins = [
+            p for p in sorted(glob.glob(os.path.join(iol_bin_dir, "*.bin")))
+            if os.path.isfile(p) and (os.stat(p).st_mode & 0o111) != 0o111
+        ]
+        if non_exec_bins:
+            names = ", ".join(os.path.basename(p) for p in non_exec_bins)
+            if check_mode:
+                log(f"Non-executable IOL image(s) in {iol_bin_dir}: {names} (--check failed).", "WARN")
+                fail_count += 1
+            elif dry_run:
+                log(f"Would chmod 0755 IOL image(s): {names} (Dry Run).", "APPLIED")
+                ok_count += 1
+            else:
+                for p in non_exec_bins:
+                    os.chmod(p, 0o755)
+                log(f"Set executable bit (0755) on IOL image(s): {names}.", "APPLIED")
+                ok_count += 1
+        else:
+            ok_count += 1
+
     # 15. Fix stock 8.4.7resolute1 script, logrotate, and systemd defects (Bugs 39, 40, 42, 44; Bugs 41 & 43 resolved upstream in 8.4.7)
     # 15b. init_ceos.sh: dead tcp://127.0.0.1:4243 & legacy 3-segment Docker name (Bug 39)
     init_ceos_p = "/opt/unetlab/config_scripts/init_ceos.sh"
