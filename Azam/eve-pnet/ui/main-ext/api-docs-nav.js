@@ -5,9 +5,6 @@ export function mountApiDocsNav() {
   if (document.getElementById('ep-api-docs-pill')) return;
   const bar = document.createElement('div');
   bar.id = 'ep-api-docs-pill';
-  bar.className = 'ep-pillbar';
-  bar.style.left = '14px';
-  bar.style.right = 'auto';
 
   const makeLink = (label, href, title) => {
     const a = document.createElement('a');
@@ -28,5 +25,31 @@ export function mountApiDocsNav() {
   );
   // Keep Tokens v2 in same tab
   bar.lastChild.target = '';
-  document.body.appendChild(bar);
+
+  const dockInSidebar = (sb) => {
+    bar.className = 'ep-sidebar-docs';
+    bar.style.left = '';
+    bar.style.right = '';
+    sb.appendChild(bar);
+  };
+  const sidebar = document.querySelector('.sidebar');
+  if (sidebar) {
+    dockInSidebar(sidebar);
+  } else {
+    bar.className = 'ep-pillbar';
+    bar.style.left = '14px';
+    bar.style.right = 'auto';
+    document.body.appendChild(bar);
+    if (typeof MutationObserver === 'function') {
+      const obs = new MutationObserver(() => {
+        const sb = document.querySelector('.sidebar');
+        if (sb) {
+          dockInSidebar(sb);
+          obs.disconnect();
+        }
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+      setTimeout(() => obs.disconnect(), 5000);
+    }
+  }
 }

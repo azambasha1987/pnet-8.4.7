@@ -268,7 +268,7 @@ function ensureCSS() {
   const link = document.createElement('link');
   link.id = 'eve-pnet-css';
   link.rel = 'stylesheet';
-  link.href = '/ext/ext.css?v=evepnet201';
+  link.href = '/ext/ext.css?v=evepnet203';
   document.head.appendChild(link);
 }
 
@@ -347,7 +347,7 @@ async function boot() {
   }
 
   // Main SPA routes (/main/ or /)
-  import('/ext/main-ext/api-docs-nav.js?v=evepnet201').then((m) => {
+  import('/ext/main-ext/api-docs-nav.js?v=evepnet202').then((m) => {
     if (typeof m.mountApiDocsNav === 'function') m.mountApiDocsNav();
   }).catch(() => {});
 
