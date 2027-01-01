@@ -63,6 +63,23 @@ func TestPolicyHierarchy(t *testing.T) {
 	if _, exists := ps.Roles["viewer"]; exists {
 		t.Fatal("expected cleared role entry to be deleted from Roles map")
 	}
+
+	// Verify numeric role ID emitted by PNETLab 8.4.7 /api/auth resolves via persisted RoleAliases.
+	if err := ps.SetRoleAliases(map[string]string{"15": "Editor"}); err != nil {
+		t.Fatalf("SetRoleAliases failed: %v", err)
+	}
+	numEff := ps.EffectivePolicy("alice", "15")
+	if numEff.ModeForProtocol("telnet") != ModeHTML5 || numEff.ModeForProtocol("vnc") != ModeNative {
+		t.Fatalf("expected numeric role 15 -> editor policy, got %+v", numEff)
+	}
+	// Reload from disk and verify RoleAliases survived persistence.
+	reloaded := &PolicyStore{path: ps.path, Roles: make(map[string]ConsolePolicyEntry)}
+	if err := reloaded.Load(); err != nil {
+		t.Fatalf("Reload failed: %v", err)
+	}
+	if reloaded.EffectivePolicy("alice", "15").ModeForProtocol("telnet") != ModeHTML5 {
+		t.Fatal("expected reloaded RoleAliases to match numeric role 15")
+	}
 }
 
 func TestAuthenticateTTLAndBoundedCache(t *testing.T) {

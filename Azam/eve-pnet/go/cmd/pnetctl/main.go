@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-var buildVersion = "2.1.4-8.4.6"
+var buildVersion = "2.1.4-8.4.7"
 
 type junitSuite struct {
 	XMLName xml.Name    `xml:"testsuite"`

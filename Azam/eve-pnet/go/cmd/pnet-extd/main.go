@@ -37,7 +37,7 @@ import (
 	"eve-pnet/internal/uiprefs"
 )
 
-var buildVersion = "2.1.4-8.4.6"
+var buildVersion = "2.1.4-8.4.7"
 
 type tlsReloader struct {
 	certPath string
@@ -575,6 +575,7 @@ func (s *server) handleConsolePolicy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if auth.IsAdmin(u) && r.URL.Query().Get("all") == "1" {
+			_ = s.auth.SyncRoleAliases(r)
 			common.WriteOK(w, "all console policies", s.auth.Policies.Snapshot())
 			return
 		}
@@ -600,6 +601,7 @@ func (s *server) handleConsolePolicy(w http.ResponseWriter, r *http.Request) {
 		common.WriteErr(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
+	_ = s.auth.SyncRoleAliases(r)
 	err := s.auth.Policies.SetPolicy(req.Scope, req.Target, auth.ConsolePolicyEntry{
 		Default:   req.Default,
 		Protocols: req.Protocols,

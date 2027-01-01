@@ -21,7 +21,7 @@ import (
 	"eve-pnet/internal/wirelessctl"
 )
 
-var buildVersion = "2.1.4-8.4.6"
+var buildVersion = "2.1.4-8.4.7"
 
 // bus isolates every wireless lab session strictly by sessionID (zero cross-lab bleed!).
 type sessionHub struct {

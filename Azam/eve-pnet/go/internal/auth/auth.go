@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -48,9 +49,10 @@ type ConsolePolicyEntry struct {
 // PolicyStore persists per-role and per-protocol console overrides (GAP-02).
 // Per-user console_mode (any/html5/native) is native in PNETLab 8.4.7.
 type PolicyStore struct {
-	mu    sync.RWMutex
-	path  string
-	Roles map[string]ConsolePolicyEntry `json:"roles"`
+	mu          sync.RWMutex
+	path        string
+	Roles       map[string]ConsolePolicyEntry `json:"roles"`
+	RoleAliases map[string]string             `json:"role_aliases,omitempty"` // numeric role ID (from /api/auth) -> lowercased role name
 }
 
 // UserInfo represents an authenticated PNETLab session returned by /api/auth.
@@ -132,8 +134,9 @@ func NewClient(upstreamBase, policyPath string) *Client {
 		policyPath = filepath.Join(common.DataRoot, "console-policy.json")
 	}
 	ps := &PolicyStore{
-		path:  policyPath,
-		Roles: make(map[string]ConsolePolicyEntry),
+		path:        policyPath,
+		Roles:       make(map[string]ConsolePolicyEntry),
+		RoleAliases: make(map[string]string),
 	}
 	_ = ps.Load()
 	return &Client{
@@ -157,7 +160,8 @@ func (p *PolicyStore) Load() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	var disk struct {
-		Roles map[string]ConsolePolicyEntry `json:"roles"`
+		Roles       map[string]ConsolePolicyEntry `json:"roles"`
+		RoleAliases map[string]string             `json:"role_aliases,omitempty"`
 	}
 	if err := common.ReadJSONFile(p.path, &disk); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -168,7 +172,18 @@ func (p *PolicyStore) Load() error {
 	if disk.Roles != nil {
 		p.Roles = disk.Roles
 	}
+	if disk.RoleAliases != nil {
+		p.RoleAliases = disk.RoleAliases
+	}
 	return nil
+}
+
+func cloneStringMap(src map[string]string) map[string]string {
+	dst := make(map[string]string, len(src))
+	for k, v := range src {
+		dst[k] = v
+	}
+	return dst
 }
 
 func clonePolicyMap(src map[string]ConsolePolicyEntry) map[string]ConsolePolicyEntry {
@@ -190,12 +205,42 @@ func (p *PolicyStore) Save() error {
 	snap := map[string]any{
 		"roles": clonePolicyMap(p.Roles),
 	}
+	if len(p.RoleAliases) > 0 {
+		snap["role_aliases"] = cloneStringMap(p.RoleAliases)
+	}
 	p.mu.RUnlock()
 	return common.AtomicWriteJSON(p.path, snap, 0o640)
 }
 
+// SetRoleAliases persists numeric role ID -> lowercased role name mappings so non-admin
+// /api/auth payloads (which emit numeric "role": "15" without role_name in 8.4.7) match role-name rules.
+func (p *PolicyStore) SetRoleAliases(aliases map[string]string) error {
+	clean := make(map[string]string, len(aliases)+1)
+	clean["0"] = "admin"
+	for id, name := range aliases {
+		ik := strings.TrimSpace(id)
+		nv := strings.ToLower(strings.TrimSpace(name))
+		if ik != "" && nv != "" {
+			clean[ik] = nv
+		}
+	}
+	p.mu.Lock()
+	snap := map[string]any{
+		"roles":        clonePolicyMap(p.Roles),
+		"role_aliases": clean,
+	}
+	if err := common.AtomicWriteJSON(p.path, snap, 0o640); err != nil {
+		p.mu.Unlock()
+		return err
+	}
+	p.RoleAliases = clean
+	p.mu.Unlock()
+	return nil
+}
+
 // EffectivePolicy resolves role default & per-protocol overrides -> ModeAny.
 // The username argument is retained for call-site compatibility; per-user console_mode is native in 8.4.7.
+// Numeric role IDs returned by PNETLab 8.4.7 /api/auth (e.g. "15") are resolved via RoleAliases.
 func (p *PolicyStore) EffectivePolicy(_ string, role string) ConsolePolicyEntry {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -203,7 +248,14 @@ func (p *PolicyStore) EffectivePolicy(_ string, role string) ConsolePolicyEntry 
 		Default:   ModeAny,
 		Protocols: make(map[string]Mode),
 	}
-	if rp, ok := p.Roles[strings.ToLower(strings.TrimSpace(role))]; ok {
+	rk := strings.ToLower(strings.TrimSpace(role))
+	rp, ok := p.Roles[rk]
+	if !ok && p.RoleAliases != nil {
+		if alias, aok := p.RoleAliases[rk]; aok {
+			rp, ok = p.Roles[strings.ToLower(strings.TrimSpace(alias))]
+		}
+	}
+	if ok {
 		if ValidMode(rp.Default) {
 			res.Default = rp.Default
 		}
@@ -273,6 +325,9 @@ func (p *PolicyStore) SetPolicy(scope, target string, entry ConsolePolicyEntry, 
 		rolesClone[rk] = entry
 	}
 	snap := map[string]any{"roles": rolesClone}
+	if len(p.RoleAliases) > 0 {
+		snap["role_aliases"] = cloneStringMap(p.RoleAliases)
+	}
 	if err := common.AtomicWriteJSON(p.path, snap, 0o640); err != nil {
 		p.mu.Unlock()
 		return err
@@ -481,6 +536,55 @@ func (c *Client) Authenticate(r *http.Request) (*UserInfo, error) {
 	c.mu.Unlock()
 
 	return &env.Data, nil
+}
+
+// SyncRoleAliases fetches /users/api.php?action=roles using the caller's admin session
+// and persists numeric role ID -> lowercased role name mappings for GAP-02 policy lookups.
+func (c *Client) SyncRoleAliases(r *http.Request) error {
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, c.upstreamBase+"/users/api.php?action=roles", nil)
+	if err != nil {
+		return err
+	}
+	c.authHeaderOrCookie(req, r)
+	req.Header.Set("X-Forwarded-For", ClientIP(r))
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return errors.New("upstream roles lookup failed")
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return err
+	}
+	var env struct {
+		Data []struct {
+			ID   json.RawMessage `json:"id"`
+			Name string          `json:"name"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &env); err != nil {
+		return err
+	}
+	aliases := make(map[string]string, len(env.Data))
+	for _, item := range env.Data {
+		var idStr string
+		raw := strings.TrimSpace(string(item.ID))
+		if len(raw) == 0 || raw == "null" {
+			continue
+		}
+		if raw[0] == '"' {
+			_ = json.Unmarshal(item.ID, &idStr)
+		} else if n, err := strconv.ParseInt(raw, 10, 64); err == nil {
+			idStr = strconv.FormatInt(n, 10)
+		}
+		if idStr != "" && strings.TrimSpace(item.Name) != "" {
+			aliases[idStr] = strings.ToLower(strings.TrimSpace(item.Name))
+		}
+	}
+	return c.Policies.SetRoleAliases(aliases)
 }
 
 // FetchLabSession queries upstream /api/labs/session/info on behalf of caller r.
