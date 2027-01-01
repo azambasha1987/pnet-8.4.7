@@ -517,6 +517,14 @@ html:not([data-azam-skin]) :is(input, select, textarea):not([type="checkbox"]):n
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--pnq-accent, var(--lg-accent)) 24%, transparent);
 }
 
+/* Wave 2 #7: Built-in themes 1px specular top-edge hairline parity (zero blur, 0% CPU) */
+html:not([data-azam-skin]) :is(.card, .pnq-labs__list-panel, .pnq-labs__inspector, .pnq-labs__header) {
+  background-image: linear-gradient(90deg, transparent, var(--pnq-accent, #0f766e), transparent);
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+  background-position: top;
+}
+
 /* Structural 3D isometric fixes on built-in themes (no palette overhaul) */
 html:not([data-azam-skin]) .pnq-node--iso .pnq-node__meta {
   margin-top: 14px;

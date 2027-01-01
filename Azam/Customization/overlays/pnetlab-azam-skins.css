@@ -809,10 +809,35 @@ html[data-azam-skin] body.azam-login-active .footnote {
   color: var(--azam-text);
 }
 
+/* Wave 2 #2: Chamfered /login/ card + 1px L-bracket corner frame + mono footer */
+html[data-azam-skin] body.azam-login-active .azam-login-frame {
+  position: relative;
+  padding: 12px;
+  background:
+    linear-gradient(var(--azam-accent), var(--azam-accent)) left top / 18px 1.5px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) left top / 1.5px 18px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) right top / 18px 1.5px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) right top / 1.5px 18px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) left bottom / 18px 1.5px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) left bottom / 1.5px 18px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) right bottom / 18px 1.5px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) right bottom / 1.5px 18px no-repeat;
+}
+
 html[data-azam-skin] body.azam-login-active .login-card {
-  border-radius: 16px;
+  border-radius: 12px;
   border: 1px solid var(--azam-border-strong);
   padding: 28px 26px 26px;
+  background:
+    linear-gradient(90deg, transparent, var(--azam-accent), transparent) top / 100% 1px no-repeat,
+    var(--lg-card);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+}
+
+html[data-azam-skin] body.azam-login-active :is(.version-line, .footnote) {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
 }
 
 html[data-azam-skin] body.azam-login-active .field input {
@@ -992,13 +1017,91 @@ html[data-azam-skin] .pnq-node:not(.pnq-node--iso):hover .pnq-node__icon {
     0 6px 18px rgba(0, 0, 0, 0.56);
 }
 
-/* Static running indicator halo on live nodes (zero animation overhead) */
+/* Wave 2 #3: Semantic static node rings (Stopped / Booting / Running; 0% CPU, zero pulse) */
+html[data-azam-skin] .pnq-node:not(.pnq-node--iso):has(.pnq-node-visual--down) .pnq-node__icon {
+  border-color: rgba(148, 163, 184, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 12px rgba(0, 0, 0, 0.48);
+}
+
+html[data-azam-skin] .pnq-node.pnq-node--busy:not(.pnq-node--iso) .pnq-node__icon {
+  border-color: var(--azam-warn);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 0 12px -2px rgba(245, 158, 11, 0.45),
+    0 5px 14px rgba(0, 0, 0, 0.50);
+}
+
 html[data-azam-skin] .pnq-node:not(.pnq-node--iso):has(.pnq-node-visual--up) .pnq-node__icon {
-  border-color: rgba(var(--azam-accent-rgb), 0.55);
+  border-color: var(--azam-ok);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 0 12px -2px rgba(var(--azam-accent-rgb), 0.40),
+    0 0 13px -2px rgba(52, 211, 153, 0.42),
     0 5px 14px rgba(0, 0, 0, 0.50);
+}
+
+/* Wave 2 #3: Color-coded protocol/link status micro-pills */
+html[data-azam-skin] :is(.pnq-edge-badge--danger, .pnq-edge-badge--warn, .pnq-edge-badge--netem, .pnq-edge-util--warn, .pnq-edge-util--hot) {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  border-radius: 999px;
+  background: var(--azam-bg-deep);
+  border: 1px solid currentColor;
+}
+html[data-azam-skin] :is(.pnq-edge-badge--danger, .pnq-edge-util--hot) { color: var(--azam-err); }
+html[data-azam-skin] :is(.pnq-edge-badge--warn, .pnq-edge-util--warn) { color: var(--azam-warn); }
+html[data-azam-skin] .pnq-edge-badge--netem { color: #c084fc; }
+
+/* Wave 2 #4: Tactile keycap bezels on ? shortcuts modal & hint chip */
+html[data-azam-skin] .pnq-help {
+  background:
+    linear-gradient(90deg, transparent, rgba(var(--azam-accent-rgb), 0.72), transparent) top / 100% 1px no-repeat,
+    var(--azam-surface) !important;
+  border-color: var(--azam-border-strong) !important;
+  color: var(--azam-text) !important;
+}
+html[data-azam-skin] .pnq-help__head {
+  background: var(--azam-bg-1) !important;
+  border-bottom-color: var(--azam-border) !important;
+}
+html[data-azam-skin] :is(.pnq-help__row, .pnq-help__keyrow) {
+  border-bottom-color: var(--azam-border);
+}
+html[data-azam-skin] :is(.pnq-help__keys kbd, .pnq-hint-chip kbd) {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--azam-bg-deep) !important;
+  color: var(--azam-accent) !important;
+  border: 1px solid var(--azam-border-strong) !important;
+  border-bottom: 2.5px solid var(--azam-accent) !important;
+  box-shadow: none !important;
+}
+
+/* Wave 2 #5: Vector Mini-Map HUD frame (top accent hairline + MINIMAP · LIVE tag)
+   Keep Svelte Flow's native position: absolute so panel stays anchored bottom-right. */
+html[data-azam-skin] .pnq-minimap-panel {
+  border-color: var(--azam-border-strong) !important;
+  background:
+    linear-gradient(90deg, transparent, var(--azam-accent), transparent) top / 100% 2px no-repeat,
+    var(--azam-surface) !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
+}
+html[data-azam-skin] .pnq-minimap-panel::before {
+  content: "MINIMAP · LIVE";
+  position: absolute;
+  top: 7px;
+  left: 9px;
+  z-index: 6;
+  pointer-events: none;
+  font: 700 9px/1 ui-monospace, Consolas, monospace;
+  letter-spacing: 0.09em;
+  color: var(--azam-accent);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--azam-border-strong);
+  background: var(--azam-bg-deep);
 }
 
 /* 3D Isometric Mode Fixes & Studio Integration (static, zero animation cost) */
@@ -1378,7 +1481,7 @@ html[data-azam-skin] .sidebar [id*="ep-"] {
 }
 
 /* Phase 4: Zero-Polling Quick Preview Card inside empty Labs Inspector */
-html[data-azam-skin] .pnq-labs__inspector:has(#azam-quick-preview) .pnq-labs__folder-meta {
+.pnq-labs__inspector:has(#azam-quick-preview) .pnq-labs__folder-meta {
   display: none !important;
 }
 
@@ -1447,7 +1550,9 @@ html[data-azam-skin] .pnq-labs__inspector:has(#azam-quick-preview) .pnq-labs__fo
 }
 
 .azam-qp-item {
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
   text-align: left;
   font-family: inherit;
   cursor: pointer;
@@ -1456,18 +1561,18 @@ html[data-azam-skin] .pnq-labs__inspector:has(#azam-quick-preview) .pnq-labs__fo
   justify-content: space-between;
   gap: 8px;
   padding: 8px 10px;
-  background: var(--azam-surface, var(--pnq-surface, #15151a));
-  border: 1px solid var(--azam-border, var(--pnq-border, rgba(148, 163, 184, 0.2)));
+  background: var(--azam-surface, var(--pnq-surface, #ffffff));
+  border: 1px solid var(--azam-border, var(--pnq-border, rgba(148, 163, 184, 0.28)));
   border-radius: 7px;
-  color: var(--azam-text, var(--pnq-text, #f3f4f6));
+  color: var(--azam-text, var(--pnq-text, #111827));
   text-decoration: none;
   font-size: 12px;
   font-weight: 600;
 }
 
 .azam-qp-item:hover {
-  border-color: var(--azam-border-strong, var(--pnq-accent, #38bdf8));
-  background: var(--azam-surface-2, var(--pnq-surface-hover, #202028));
+  border-color: var(--azam-border-strong, var(--pnq-accent, #0f766e));
+  background: var(--azam-surface-2, color-mix(in srgb, var(--pnq-accent, #0f766e) 9%, var(--pnq-surface, #f8fafc)));
 }
 
 .azam-qp-item-main {
@@ -1486,6 +1591,62 @@ html[data-azam-skin] .pnq-labs__inspector:has(#azam-quick-preview) .pnq-labs__fo
   text-overflow: ellipsis;
 }
 
+/* Wave 2 #6: Pinned favorites + keyboard Tab/Enter focus ring on Quick Preview */
+.azam-qp-subhdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--azam-text-dim, var(--pnq-text-muted, #9ca3af));
+  margin-top: 4px;
+}
+
+.azam-qp-row-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+}
+
+.azam-qp-pin {
+  flex: 0 0 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  border: 1px solid var(--azam-border, var(--pnq-border, rgba(148, 163, 184, 0.28)));
+  background: var(--azam-surface, var(--pnq-surface, #ffffff));
+  color: var(--azam-text-dim, var(--pnq-text-muted, #64748b));
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.azam-qp-pin.is-pinned {
+  color: var(--azam-warn, #d97706);
+  border-color: rgba(251, 191, 36, 0.48);
+}
+
+.azam-qp-pin:hover {
+  border-color: var(--azam-border-strong, var(--pnq-accent, #0f766e));
+  color: var(--azam-warn, #d97706);
+}
+
+.azam-qp-pin:focus-visible {
+  border-color: var(--azam-border-strong, var(--pnq-accent, #0f766e));
+  color: var(--azam-warn, #d97706);
+  outline: 2px solid var(--azam-accent, var(--pnq-accent, #0f766e));
+  outline-offset: 1px;
+}
+
+.azam-qp-item:focus-visible {
+  outline: 2px solid var(--azam-accent, var(--pnq-accent, #0f766e));
+  outline-offset: 1px;
+  border-color: var(--azam-accent, var(--pnq-accent, #0f766e));
+  background: var(--azam-surface-2, color-mix(in srgb, var(--pnq-accent, #0f766e) 9%, var(--pnq-surface, #f8fafc)));
+}
+
 .azam-qp-launch {
   flex: 0 0 auto;
   font-size: 11px;
@@ -1495,7 +1656,7 @@ html[data-azam-skin] .pnq-labs__inspector:has(#azam-quick-preview) .pnq-labs__fo
 
 .azam-qp-empty {
   font-size: 11.5px;
-  color: var(--azam-text-dim);
+  color: var(--azam-text-dim, var(--pnq-text-muted, #64748b));
   padding: 4px 2px;
 }
 
@@ -1506,10 +1667,10 @@ html[data-azam-skin] .pnq-labs__inspector:has(#azam-quick-preview) .pnq-labs__fo
   gap: 8px;
   padding: 9px 12px;
   border-radius: 8px;
-  background: var(--azam-bg-deep);
-  border: 1px solid var(--azam-border);
+  background: var(--azam-bg-deep, var(--pnq-bg, #f8fafc));
+  border: 1px solid var(--azam-border, var(--pnq-border, rgba(148, 163, 184, 0.28)));
   font-size: 11px;
-  color: var(--azam-text-dim);
+  color: var(--azam-text-dim, var(--pnq-text-muted, #64748b));
 }
 
 .azam-qp-dot {
@@ -1517,7 +1678,7 @@ html[data-azam-skin] .pnq-labs__inspector:has(#azam-quick-preview) .pnq-labs__fo
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--azam-ok);
+  background: var(--azam-ok, #10b981);
   margin-right: 6px;
 }
 

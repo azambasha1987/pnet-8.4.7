@@ -284,6 +284,15 @@
     if (!body || body.classList.contains('azam-login-active')) return;
     body.classList.add('azam-login-active');
 
+    // Wave 2 #2: Wrap .login-card in static L-bracket frame (no clip-path conflict)
+    var card = form.closest('.login-card');
+    if (card && card.parentElement && !card.parentElement.classList.contains('azam-login-frame')) {
+      var frame = document.createElement('div');
+      frame.className = 'azam-login-frame';
+      card.parentElement.insertBefore(frame, card);
+      frame.appendChild(card);
+    }
+
     // Static L2 dot-matrix mesh + subtle SVG network arcs behind login card
     var mesh = document.createElement('div');
     mesh.className = 'azam-login-mesh';
@@ -544,14 +553,32 @@
   // Phase 4: Zero-Polling Quick Preview Card (/main/#/labs empty inspector)
   // --------------------------------------------------------------------------
   var RECENT_KEY = 'pnq.azam.recentLabs';
-  function readRecentLabs() {
+  var PIN_KEY = 'pnq.azam.pinnedLabs';
+  var MAX_PINS = 3;
+  function readLabList(key, cap) {
     try {
-      var raw = root.localStorage.getItem(RECENT_KEY);
+      var raw = root.localStorage.getItem(key);
       var arr = raw ? JSON.parse(raw) : [];
-      return Array.isArray(arr) ? arr.slice(0, 5) : [];
+      return Array.isArray(arr) ? arr.slice(0, cap) : [];
     } catch (e) {
       return [];
     }
+  }
+  function readRecentLabs() { return readLabList(RECENT_KEY, 5); }
+  function readPinnedLabs() { return readLabList(PIN_KEY, MAX_PINS); }
+  function isPinnedPath(path) {
+    return readPinnedLabs().some(function (x) { return x && x.path === path; });
+  }
+  function togglePinLab(name, path) {
+    if (!path) return;
+    try {
+      var pins = readPinnedLabs();
+      var exists = pins.some(function (x) { return x && x.path === path; });
+      var next = exists
+        ? pins.filter(function (x) { return x && x.path !== path; })
+        : [{ name: String(name || path).slice(0, 80), path: String(path).slice(0, 220), ts: Date.now() }].concat(pins).slice(0, MAX_PINS);
+      root.localStorage.setItem(PIN_KEY, JSON.stringify(next));
+    } catch (e) {}
   }
   function recordRecentLab(name, path) {
     if (!name || !path) return;
@@ -560,6 +587,72 @@
       list.unshift({ name: String(name).slice(0, 80), path: String(path).slice(0, 220), ts: Date.now() });
       root.localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 5)));
     } catch (e) {}
+  }
+
+  function buildQpRow(item, pinned) {
+    var wrap = document.createElement('div');
+    wrap.className = 'azam-qp-row-wrap';
+    var pinBtn = document.createElement('button');
+    pinBtn.type = 'button';
+    pinBtn.className = 'azam-qp-pin' + (pinned ? ' is-pinned' : '');
+    pinBtn.textContent = pinned ? '★' : '☆';
+    pinBtn.title = pinned ? 'Unpin favorite' : 'Pin favorite (max ' + MAX_PINS + ')';
+    pinBtn.setAttribute('aria-label', pinBtn.title + ': ' + item.name);
+    pinBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      togglePinLab(item.name, item.path);
+      mountQuickPreview();
+    });
+
+    var row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'azam-qp-item';
+    row.title = 'Open ' + item.path;
+    var main = document.createElement('div');
+    main.className = 'azam-qp-item-main';
+    var nm = document.createElement('div');
+    nm.textContent = item.name;
+    var dir = document.createElement('small');
+    dir.textContent = (item.path.split('/').slice(0, -1).pop() || 'Workspace') + (pinned ? ' · Pinned' : '');
+    main.appendChild(nm);
+    main.appendChild(dir);
+    var go = document.createElement('span');
+    go.className = 'azam-qp-launch';
+    go.textContent = 'Launch →';
+    row.appendChild(main);
+    row.appendChild(go);
+    row.addEventListener('click', function () {
+      var selBtn = null;
+      try {
+        if (root.CSS && root.CSS.escape) {
+          selBtn = document.querySelector('[data-lab-select="' + root.CSS.escape(item.path) + '"]');
+        }
+      } catch (e) {}
+      if (selBtn) {
+        selBtn.click();
+        return;
+      }
+      if (typeof root.fetch === 'function') {
+        go.textContent = 'Opening...';
+        root.fetch('/api/labs/session/factory/create', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: item.path })
+        }).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          root.location.href = '/lab/topology';
+        }).catch(function (err) {
+          go.textContent = 'Launch →';
+          if (root.PnqApp && root.PnqApp.toast) {
+            root.PnqApp.toast('Could not open lab: ' + (err && err.message || err), 'warn');
+          }
+        });
+      }
+    });
+    wrap.appendChild(pinBtn);
+    wrap.appendChild(row);
+    return wrap;
   }
 
   function mountQuickPreview() {
@@ -575,7 +668,9 @@
     var dds = meta ? meta.querySelectorAll('dd') : [];
     var labsCount = dds[0] ? dds[0].textContent.trim() : '0';
     var subsCount = dds[1] ? dds[1].textContent.trim() : '0';
-    var sig = labsCount + '|' + subsCount + '|' + (readRecentLabs().length) + '|' + (getActiveSkin() || 'stock');
+    var pins = readPinnedLabs();
+    var rec = readRecentLabs();
+    var sig = labsCount + '|' + subsCount + '|' + rec.map(function (x) { return x.path; }).join(',') + '|' + pins.map(function (x) { return x.path; }).join(',') + '|' + (getActiveSkin() || 'stock');
     if (existing && existing.dataset.sig === sig) return;
     if (existing) existing.remove();
 
@@ -610,69 +705,36 @@
     var hdr = document.createElement('div');
     hdr.className = 'azam-qp-hdr';
     var hL = document.createElement('span');
-    hL.textContent = 'Recently Viewed Labs';
+    hL.textContent = 'Quick Jump Labs';
     var hR = document.createElement('span');
-    hR.textContent = 'Local Cache · 0 Polling';
+    hR.textContent = 'Tab/Enter · 0 Polling';
     hdr.appendChild(hL);
     hdr.appendChild(hR);
     box.appendChild(hdr);
 
-    var rec = readRecentLabs();
-    if (!rec.length) {
+    if (pins.length) {
+      var ph = document.createElement('div');
+      ph.className = 'azam-qp-subhdr';
+      ph.innerHTML = '<span>★ Pinned Favorites</span><span>' + pins.length + '/' + MAX_PINS + '</span>';
+      box.appendChild(ph);
+      pins.forEach(function (item) { box.appendChild(buildQpRow(item, true)); });
+    }
+
+    var unpinned = rec.filter(function (x) { return x && !isPinnedPath(x.path); });
+    if (pins.length && unpinned.length) {
+      var rh = document.createElement('div');
+      rh.className = 'azam-qp-subhdr';
+      rh.innerHTML = '<span>Recent</span><span>Auto-tracked</span>';
+      box.appendChild(rh);
+    }
+
+    if (!pins.length && !unpinned.length) {
       var em = document.createElement('div');
       em.className = 'azam-qp-empty';
       em.textContent = 'Click any lab to inspect it here and pin it to this quick-jump list.';
       box.appendChild(em);
     } else {
-      rec.forEach(function (item) {
-        var row = document.createElement('button');
-        row.type = 'button';
-        row.className = 'azam-qp-item';
-        row.title = 'Open ' + item.path;
-        var main = document.createElement('div');
-        main.className = 'azam-qp-item-main';
-        var nm = document.createElement('div');
-        nm.textContent = item.name;
-        var dir = document.createElement('small');
-        dir.textContent = item.path.split('/').slice(0, -1).pop() || 'Workspace';
-        main.appendChild(nm);
-        main.appendChild(dir);
-        var go = document.createElement('span');
-        go.className = 'azam-qp-launch';
-        go.textContent = 'Launch →';
-        row.appendChild(main);
-        row.appendChild(go);
-        row.addEventListener('click', function () {
-          var selBtn = null;
-          try {
-            if (root.CSS && root.CSS.escape) {
-              selBtn = document.querySelector('[data-lab-select="' + root.CSS.escape(item.path) + '"]');
-            }
-          } catch (e) {}
-          if (selBtn) {
-            selBtn.click();
-            return;
-          }
-          if (typeof root.fetch === 'function') {
-            go.textContent = 'Opening...';
-            root.fetch('/api/labs/session/factory/create', {
-              method: 'POST',
-              credentials: 'same-origin',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ path: item.path })
-            }).then(function (r) {
-              if (!r.ok) throw new Error('HTTP ' + r.status);
-              root.location.href = '/lab/topology';
-            }).catch(function (err) {
-              go.textContent = 'Launch →';
-              if (root.PnqApp && root.PnqApp.toast) {
-                root.PnqApp.toast('Could not open lab: ' + (err && err.message || err), 'warn');
-              }
-            });
-          }
-        });
-        box.appendChild(row);
-      });
+      unpinned.forEach(function (item) { box.appendChild(buildQpRow(item, false)); });
     }
     card.appendChild(box);
 
