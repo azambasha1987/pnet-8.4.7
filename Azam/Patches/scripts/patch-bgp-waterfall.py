@@ -322,7 +322,116 @@ def _parse_path(path_str):
         return False
     new_src = new_src.replace(old_mnx, new_mnx, 1)
 
-    # 3. Stage 2 detail regexes: dual-stack IPv6 next-hop + confed tokens + FRR best(...) + cluster/originator
+    # Detect upstream 8.4.7+ pnet_bgpparse.py (already ships as_path_known, confed-internal/external, FRR best(...), invalid_reason, reason codes)
+    is_847_upstream = "_AS_PATH_TOKEN" in new_src and "as_path_known" in new_src
+
+    if is_847_upstream:
+        # 3a (8.4.7). Expand _NH_RE for dual-stack IPv6 next-hop/router-id while preserving annotation group(2)
+        old_nh_847 = (
+            '_NH_RE = re.compile(\n'
+            '    r"^\\s+(\\d{1,3}(?:\\.\\d{1,3}){3})((?:\\s+\\([^)]*\\))*)"\n'
+            '    r"\\s+from (\\S+) \\((\\d{1,3}(?:\\.\\d{1,3}){3})\\)")\n'
+            '_AS_TOKEN = re.compile(r"^(?:\\d+|\\{[\\d, ]+\\}|\\([\\d ]+\\))$")\n'
+            '_AS_PATH_TOKEN = re.compile(r"\\d+|\\{[\\d, ]+\\}|\\([\\d ]+\\)")'
+        )
+        new_nh_847 = (
+            '_NH_RE = re.compile(\n'
+            '    r"^\\s+(\\d{1,3}(?:\\.\\d{1,3}){3}|[0-9a-fA-F:]*:[0-9a-fA-F:]+(?:%[A-Za-z0-9_.:-]+)?)((?:\\s+\\([^)]*\\))*)"\n'
+            '    r"\\s+from (\\S+) \\((\\d{1,3}(?:\\.\\d{1,3}){3}|[0-9a-fA-F:]*:[0-9a-fA-F:]+)\\)")\n'
+            '_AS_TOKEN = re.compile(r"^(?:\\d+|\\{[\\d,\\s]+\\}|\\([\\d\\s]+\\))$")\n'
+            '_AS_PATH_TOKEN = re.compile(r"\\d+|\\{[\\d,\\s]+\\}|\\([\\d\\s]+\\)")'
+        )
+        if old_nh_847 not in new_src:
+            log("Could not match 8.4.7 _NH_RE / _AS_PATH_TOKEN in pnet_bgpparse.py", "WARN")
+            return False
+        new_src = new_src.replace(old_nh_847, new_nh_847, 1)
+
+        # 3b (8.4.7). Strip IPv6 link-local zone ID & add Cluster list / Originator parsing (preserving 8.4.7 fields)
+        old_nh_line_847 = '                   "next_hop": nh.group(1),'
+        new_nh_line_847 = '                   "next_hop": nh.group(1).split("%", 1)[0],'
+        if old_nh_line_847 not in new_src:
+            log("Could not match 8.4.7 next_hop assignment in pnet_bgpparse.py", "WARN")
+            return False
+        new_src = new_src.replace(old_nh_line_847, new_nh_line_847, 1)
+
+        old_flags_847 = '                   "invalid_reason": invalid_reason, "flags": []}'
+        new_flags_847 = '                   "cluster_len": 0, "originator_id": None,\n                   "invalid_reason": invalid_reason, "flags": []}'
+        if old_flags_847 not in new_src:
+            log("Could not match 8.4.7 invalid_reason dict tail in pnet_bgpparse.py", "WARN")
+            return False
+        new_src = new_src.replace(old_flags_847, new_flags_847, 1)
+
+        old_orig_guard = '        if _ORIGIN_RE.match(ln) and cur is not None:'
+        new_orig_guard = (
+            '        if cur is not None:\n'
+            '            mc = re.match(r"^\\s+Cluster list:\\s*(.+)$", ln, re.IGNORECASE)\n'
+            '            if mc:\n'
+            '                cur["cluster_len"] = len(mc.group(1).replace(",", " ").split())\n'
+            '                continue\n'
+            '            morig = re.match(r"^\\s+Originator:\\s*(\\S+)", ln, re.IGNORECASE)\n'
+            '            if morig:\n'
+            '                cur["originator_id"] = morig.group(1).rstrip(",")\n'
+            '                continue\n'
+            '        if _ORIGIN_RE.match(ln) and cur is not None:'
+        )
+        if old_orig_guard not in new_src:
+            log("Could not match 8.4.7 _ORIGIN_RE branch in pnet_bgpparse.py", "WARN")
+            return False
+        new_src = new_src.replace(old_orig_guard, new_orig_guard, 1)
+
+        old_saw_local = '''def _saw_local(nh_line, text):
+    """A next-hop of 0.0.0.0 strongly implies a locally originated route; the
+    Origin-line 'local'/'sourced' flag confirms it (set later)."""
+    return nh_line.strip().startswith("0.0.0.0")'''
+        new_saw_local = '''def _saw_local(nh_line, text):
+    """A next-hop of 0.0.0.0 or :: strongly implies a locally originated route."""
+    return bool(re.match(r"^(?:0\\.0\\.0\\.0|::)(?:\\s|$)", nh_line.strip()))'''
+        if old_saw_local not in new_src:
+            log("Could not match _saw_local in pnet_bgpparse.py", "WARN")
+            return False
+        new_src = new_src.replace(old_saw_local, new_saw_local, 1)
+
+        old_end = '''    print("\\n%d failure(s)" % fails)'''
+        extra_tests_847 = '''    # ---- BW-PY 8.4.7 tests: IPv6, EOS LocPref, FRR best(...), zone strip ----
+    V6_TBL = (
+        "     Network          Next Hop            Metric LocPref Weight Path\\n"
+        " *>i2001:db8:1::/48   2001:db8:0:1::2          0    150      0 65010 i\\n"
+        " * i                  2001:db8:0:2::2          0    100      0 65020 i\\n"
+    )
+    pv6 = parse(V6_TBL)
+    check(len(pv6["prefixes"]) == 1 and pv6["prefixes"][0]["prefix"] == "2001:db8:1::/48",
+          "BW-PY: IPv6 glued prefix + EOS LocPref parsed")
+    check(pv6["prefixes"][0]["paths"][0]["local_pref"] == 150,
+          "BW-PY: Arista EOS LocPref header recognized (150)")
+    V6_DET = (
+        "BGP routing table entry for 2001:db8:1::/48, version 9\\n"
+        "Paths: (2 available, best #1, table default)\\n"
+        "  65010\\n"
+        "    2001:db8:0:1::2 (metric 15) from 2001:db8:0:1::2 (3.3.3.3)\\n"
+        "      Origin IGP, metric 10, localpref 100, weight 0, valid, external, best (Older Path)\\n"
+        "  (65001 65002) 65020\\n"
+        "    fe80::2%eth0 from fe80::2 (3.3.3.3)\\n"
+        "      Origin IGP, metric 5, localpref 100, weight 0, valid, external\\n"
+    )
+    dv6 = parse_detail(V6_DET)
+    check(len(dv6["paths"]) == 2 and dv6["paths"][0]["best"],
+          "BW-PY: IPv6 detail + FRR 'best (Older Path)' clause parsed")
+    check(dv6["paths"][1]["next_hop"] == "fe80::2" and _aspath_len(dv6["paths"][1]["as_path"]) == 1,
+          "BW-PY: IPv6 link-local zone stripped & confederation counts as 0 hops")
+''' + old_end
+        if old_end not in new_src:
+            log("Could not match self-test trailer in pnet_bgpparse.py", "WARN")
+            return False
+        new_src = new_src.replace(old_end, extra_tests_847, 1)
+
+        # Stamp V2 marker cleanly alongside BW-PY so re-runs are idempotent
+        new_src = new_src.replace(f"    {PY_MARKER}\n", f"    {PY_MARKER}\n    # {PY_V2_MARKER}\n", 1)
+        _backup(bpath)
+        _atomic_write_text(bpath, new_src, mode=0o755, www_chown=False)
+        log("Upgraded 8.4.7 pnet_bgpparse.py (IPv6, EOS LocPref, zone strip, Cluster list/Originator; preserving 8.4.7 ladder).", "APPLIED")
+        return True
+
+    # 3 (legacy 8.4.6). Stage 2 detail regexes: dual-stack IPv6 next-hop + confed tokens + FRR best(...) + cluster/originator
     old_stage2_re = '''_NH_RE = re.compile(
     r"^\\s+(\\d{1,3}(?:\\.\\d{1,3}){3})(?:\\s+\\(metric (\\d+)\\))?"
     r" from (\\S+) \\((\\d{1,3}(?:\\.\\d{1,3}){3})\\)")

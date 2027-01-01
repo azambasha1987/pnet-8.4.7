@@ -1696,7 +1696,9 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
     xrd_p = "/opt/unetlab/config_scripts/prep_xrd.sh"
     if os.path.isfile(xrd_p):
         xs = open(xrd_p, "r", encoding="utf-8", errors="replace").read()
-        if 'echo "XR_FIRST_BOOT_CONFIG=/firstboot.cfg" >> $envfile' in xs:
+        dup_quoted = 'echo "XR_FIRST_BOOT_CONFIG=/firstboot.cfg" >> "$envfile"'
+        dup_unquoted = 'echo "XR_FIRST_BOOT_CONFIG=/firstboot.cfg" >> $envfile'
+        if dup_quoted in xs or dup_unquoted in xs:
             if check_mode or dry_run:
                 if check_mode:
                     log("prep_xrd.sh appends duplicate XR_FIRST_BOOT_CONFIG lines (--check failed).", "WARN")
@@ -1707,16 +1709,13 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
             else:
                 if not os.path.exists(xrd_p + ".orig"):
                     shutil.copy2(xrd_p, xrd_p + ".orig")
-                xn = xs.replace(
-                    'echo "XR_FIRST_BOOT_CONFIG=/firstboot.cfg" >> $envfile\n',
-                    '',
-                ).replace(
+                xn = xs.replace(dup_quoted + "\n", "").replace(dup_unquoted + "\n", "").replace(
                     "grep -v '^XR_INTERFACES=' \"$envfile\" | grep -v '^XR_MGMT_INTERFACES=' > \"$tmp\"",
                     "grep -v '^XR_INTERFACES=' \"$envfile\" | grep -v '^XR_MGMT_INTERFACES=' | grep -v '^XR_FIRST_BOOT_CONFIG=' > \"$tmp\"\n"
                     "printf 'XR_FIRST_BOOT_CONFIG=/firstboot.cfg\\n' >> \"$tmp\"",
                 )
                 _atomic_write_text(xrd_p, xn, 0o755)
-                log("Made prep_xrd.sh XR_FIRST_BOOT_CONFIG idempotent.", "APPLIED")
+                log("Made prep_xrd.sh XR_FIRST_BOOT_CONFIG idempotent (preserving prep_lib.sh).", "APPLIED")
                 ok_count += 1
 
     nic_p = "/opt/unetlab/scripts/nicorder.sh"

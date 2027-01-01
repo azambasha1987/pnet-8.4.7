@@ -63,18 +63,18 @@ JH_RE = re.compile(
     r'\+\((?P=get)\((?P=st)\)\.radius\?`border-radius:\$\{(?P=get)\((?P=st)\)\.radius\};`:""\)\)'
 )
 
-# 5. CSS sanitizer allowlist mW / wW / F4() (layout, gradients, text-shadow, flex, min-width/height)
+# 5. CSS sanitizer allowlist (identifier-agnostic: mW/wW/R4/yW in 8.4.6, iY/sY/ME/lY in 8.4.7)
 MW_RE = re.compile(
-    r'(?P<pre>mW=new Set\(\[[^\]]*?"list-style-type","opacity"[^\]]*?)(?P<post>\]\))'
+    r'(?P<pre>[A-Za-z_$][\w$]*=new Set\(\[[^\]]*?"list-style-type","opacity"[^\]]*?)(?P<post>\]\))'
 )
 WW_RE = re.compile(
-    r'wW=/\^\(block\|inline\|inline-block\|list-item\|table\|table-row\|table-cell\)\$/i'
+    r'(?P<ww>[A-Za-z_$][\w$]*)=/\^\(block\|inline\|inline-block\|list-item\|table\|table-row\|table-cell\)\$/i'
 )
 BG_CHECK_RE = re.compile(
-    r'a==="background"&&!R4\.test\(i\)'
+    r'a==="background"&&!(?P<r4>[A-Za-z_$][\w$]*)\.test\(i\)'
 )
 
-# 6. Yw() inline commit (identifier-agnostic): preserve width/height/outer deco styles & never flatten rich inner HTML with T4()
+# 6. Yw() / Iy() inline commit (identifier-agnostic): preserve width/height/outer deco styles & never flatten rich inner HTML
 YW_RE = re.compile(
     r'function (?P<fn>[A-Za-z_$][\w$]*)\((?P<ev>[A-Za-z_$][\w$]*)\)\{const (?P<d>[A-Za-z_$][\w$]*)=(?P=ev)&&(?P=ev)\.detail\|\|\{\},\{nodeId:(?P<nid>[A-Za-z_$][\w$]*)\}=(?P=d);'
     r'if\((?P=nid)==null\|\|(?P<get>[A-Za-z_$][\w$]*)\((?P<ro>[A-Za-z_$][\w$]*)\)\)return;'
@@ -85,6 +85,13 @@ YW_RE = re.compile(
     r'(?P=me)\.rotate=(?P=d)\.rotate\|0,(?P=me)\.width=null,(?P=me)\.height=null,'
     r'(?P=d)\.fill\?\((?P=me)\.bg=(?P=d)\.fill,(?P=me)\.pad=(?P=me)\.pad\|\|"2px 6px",(?P=me)\.radius=(?P=me)\.radius\|\|"4px"\):\((?P=me)\.bg=null,(?P=me)\.pad=null,(?P=me)\.radius=null\),'
     r'(?P<ny>[A-Za-z_$][\w$]*)\((?P=M),(?P=me),(?P=ce)\.name!=null\?String\((?P=ce)\.name\):""\)\)\}'
+)
+YW_847_RE = re.compile(
+    r'function (?P<fn>[A-Za-z_$][\w$]*)\((?P<ev>[A-Za-z_$][\w$]*)\)\{const (?P<d>[A-Za-z_$][\w$]*)=(?P=ev)&&(?P=ev)\.detail\|\|\{\},\{nodeId:(?P<nid>[A-Za-z_$][\w$]*)\}=(?P=d);'
+    r'if\((?P=nid)==null\|\|(?P<get>[A-Za-z_$][\w$]*)\((?P<ro>[A-Za-z_$][\w$]*)\)\)return;'
+    r'const (?P<M>[A-Za-z_$][\w$]*)=(?P<lr>[A-Za-z_$][\w$]*)\((?P=nid)\),(?P<ce>[A-Za-z_$][\w$]*)=(?P<xa>[A-Za-z_$][\w$]*)\((?P=M)\),(?P<me>[A-Za-z_$][\w$]*)=(?P=ce)\?(?P<ca>[A-Za-z_$][\w$]*)\((?P=ce)\):null;'
+    r'if\(!(?P=me)\|\|(?P=me)\.type!=="text"\)return;'
+    r'const (?P<mt>[A-Za-z_$][\w$]*)=(?P=d)\.textChanged\?(?P<qE>[A-Za-z_$][\w$]*)\((?P=d)\.text\|\|""\):(?P<jd>[A-Za-z_$][\w$]*)\((?P=me)\.inner\?\.html\|\|"",(?P=d)\);'
 )
 
 # 7. Modal Text properties dialog (identifier-agnostic): never flatten rich inner HTML or wipe outer bg/alpha/pad/radius
@@ -102,8 +109,10 @@ MODAL_V2_BG_RE = re.compile(
     r'if\(_azmrich\)\{if\(n\((?P<V>[A-Za-z_$][\w$]*)\)\)\{(?P<we>[A-Za-z_$][\w$]*)\.bg=(?P<o>[A-Za-z_$][\w$]*)\(\)\.bg\|\|null;(?P=we)\.pad=(?P=o)\(\)\.pad\|\|null;(?P=we)\.radius=(?P=o)\(\)\.radius\|\|null\}else\{(?P=we)\.bg=(?P<zs>Zs\([^;]+?\));(?P=we)\.pad=(?P=o)\(\)\.pad\|\|"2px 6px";(?P=we)\.radius=(?P=o)\(\)\.radius\|\|"4px"\}\}'
 )
 
-# 7c. F4() CSS length limit (200 -> 300 to match Layer 1) + visibility guard
-F4_LEN_RE = re.compile(r'!\(!a\|\|!i\|\|i\.length>200\|\|!mW\.has\(a\)\|\|yW\.test\(i\)\)')
+# 7c. F4() CSS length limit (200 -> 300 to match Layer 1) + visibility guard (identifier-agnostic)
+F4_LEN_RE = re.compile(
+    r'!\(!(?P<k>[A-Za-z_$][\w$]*)\|\|!(?P<v>[A-Za-z_$][\w$]*)\|\|(?P=v)\.length>200\|\|!(?P<mw>[A-Za-z_$][\w$]*)\.has\((?P=k)\)\|\|(?P<yw>[A-Za-z_$][\w$]*)\.test\((?P=v)\)\)'
+)
 
 # 8. ca() + rf(): preserve custom data-pnq-* attributes (e.g. data-pnq-sop-hdr="1") across drag/resize/edit
 CA_DPNQ_RE = re.compile(
@@ -272,47 +281,65 @@ def _apply_v2_hunks(content):
     elif '"flex-direction"' not in new_content:
         return None, f"Expected 1 mW CSS allowlist match, found {len(mw_m)}"
 
-    # 5b. wW display allowlist (flex / inline-flex / grid / inline-grid)
+    # 5b. wW/sY display allowlist (flex / inline-flex / grid / inline-grid)
     ww_m = list(WW_RE.finditer(new_content))
     if len(ww_m) == 1:
         m = ww_m[0]
-        new_content = new_content[:m.start()] + 'wW=/^(block|inline|inline-block|flex|inline-flex|grid|inline-grid|list-item|table|table-row|table-cell)$/i' + new_content[m.end():]
+        new_content = new_content[:m.start()] + f'{m.group("ww")}=/^(block|inline|inline-block|flex|inline-flex|grid|inline-grid|list-item|table|table-row|table-cell)$/i' + new_content[m.end():]
     elif "inline-flex" not in new_content:
-        return None, f"Expected 1 wW display regex match, found {len(ww_m)}"
+        return None, f"Expected 1 display regex match, found {len(ww_m)}"
 
     # 5c. Allow CSS gradients on background / background-image while blocking url()/expression/etc.
     bg_m = list(BG_CHECK_RE.finditer(new_content))
     if len(bg_m) == 1:
         m = bg_m[0]
-        bg_repl = '((a==="background"||a==="background-image")&&!R4.test(i)&&!/^(repeating-)?(linear|radial|conic)-gradient\\([^;{}<>\\\\]+\\)$/i.test(i))'
+        r4 = m.group("r4")
+        bg_repl = f'((a==="background"||a==="background-image")&&!{r4}.test(i)&&!/^(repeating-)?(linear|radial|conic)-gradient\\([^;{{}}<>\\\\]+\\)$/i.test(i))'
         new_content = new_content[:m.start()] + bg_repl + new_content[m.end():]
     elif "linear|radial|conic" not in new_content:
         return None, f"Expected 1 background check match, found {len(bg_m)}"
 
-    # 6. Yw() inline commit: never destroy rich inner HTML or resize dims on edit
-    yw_m = list(YW_RE.finditer(new_content))
-    if len(yw_m) != 1:
-        return None, f"Expected 1 Yw() inline commit match, found {len(yw_m)}"
-    m = yw_m[0]
-    fn_y = m.group("fn")
-    ev, d, nid, get, ro = m.group("ev"), m.group("d"), m.group("nid"), m.group("get"), m.group("ro")
-    M, lr, ce, xa, me, ca, t4, ny = m.group("M"), m.group("lr"), m.group("ce"), m.group("xa"), m.group("me"), m.group("ca"), m.group("T4"), m.group("ny")
+    # 6. Yw() (8.4.6) / Iy() (8.4.7) inline commit: never destroy rich inner HTML or resize dims on edit
     rich_re = r'/<(div|span|table|ul|ol|li|strong|b|em|i|u|code|pre|blockquote|h[1-6]|hr)\b|<p\b[^>]*\bstyle\s*=/i'
-    yw_repl = (
-        f'function {fn_y}({ev}){{{PATCH_MARKER_V2}const {d}={ev}&&{ev}.detail||{{}},{{nodeId:{nid}}}={d};'
-        f'if({nid}==null||{get}({ro}))return;'
-        f'const {M}={lr}({nid}),{ce}={xa}({M}),{me}={ce}?{ca}({ce}):null;'
-        f'if(!{me}||{me}.type!=="text")return;'
-        f'const _azoh={me}.inner&&{me}.inner.html||"",_azrich={rich_re}.test(_azoh)||!!({me}.border||{me}.shadow);'
-        f'if(typeof {d}.html==="string"&&{d}.html){{{me}.inner={{...{me}.inner||{{}},html:{d}.html}}}}'
-        f'else if(!_azrich){{{me}.inner={{...{me}.inner||{{}},html:{t4}({d}.text||"")}}}}'
-        f'if(!_azrich){{{me}.font={{...{me}.font||{{}},size:({d}.size|0)+"px",family:{d}.family||null,weight:{d}.bold?"700":"normal",color:{d}.color||null,align:{d}.align||null}},'
-        f'{d}.fill?({me}.bg={d}.fill,{me}.pad={me}.pad||"2px 6px",{me}.radius={me}.radius||"4px"):({me}.bg=null,{me}.pad=null,{me}.radius=null)}}'
-        f'else if({d}.fill){{{me}.bg={d}.fill}}'
-        f'{me}.rotate={d}.rotate|0,'
-        f'{ny}({M},{me},{ce}.name!=null?String({ce}.name):"")}}'
-    )
-    new_content = new_content[:m.start()] + yw_repl + new_content[m.end():]
+    yw_m = list(YW_RE.finditer(new_content))
+    yw847_m = list(YW_847_RE.finditer(new_content)) if not yw_m else []
+    if len(yw_m) == 1:
+        m = yw_m[0]
+        fn_y = m.group("fn")
+        ev, d, nid, get, ro = m.group("ev"), m.group("d"), m.group("nid"), m.group("get"), m.group("ro")
+        M, lr, ce, xa, me, ca, t4, ny = m.group("M"), m.group("lr"), m.group("ce"), m.group("xa"), m.group("me"), m.group("ca"), m.group("T4"), m.group("ny")
+        yw_repl = (
+            f'function {fn_y}({ev}){{{PATCH_MARKER_V2}const {d}={ev}&&{ev}.detail||{{}},{{nodeId:{nid}}}={d};'
+            f'if({nid}==null||{get}({ro}))return;'
+            f'const {M}={lr}({nid}),{ce}={xa}({M}),{me}={ce}?{ca}({ce}):null;'
+            f'if(!{me}||{me}.type!=="text")return;'
+            f'const _azoh={me}.inner&&{me}.inner.html||"",_azrich={rich_re}.test(_azoh)||!!({me}.border||{me}.shadow);'
+            f'if(typeof {d}.html==="string"&&{d}.html){{{me}.inner={{...{me}.inner||{{}},html:{d}.html}}}}'
+            f'else if(!_azrich){{{me}.inner={{...{me}.inner||{{}},html:{t4}({d}.text||"")}}}}'
+            f'if(!_azrich){{{me}.font={{...{me}.font||{{}},size:({d}.size|0)+"px",family:{d}.family||null,weight:{d}.bold?"700":"normal",color:{d}.color||null,align:{d}.align||null}},'
+            f'{d}.fill?({me}.bg={d}.fill,{me}.pad={me}.pad||"2px 6px",{me}.radius={me}.radius||"4px"):({me}.bg=null,{me}.pad=null,{me}.radius=null)}}'
+            f'else if({d}.fill){{{me}.bg={d}.fill}}'
+            f'{me}.rotate={d}.rotate|0,'
+            f'{ny}({M},{me},{ce}.name!=null?String({ce}.name):"")}}'
+        )
+        new_content = new_content[:m.start()] + yw_repl + new_content[m.end():]
+    elif len(yw847_m) == 1:
+        # 8.4.7 Iy(d) already keeps font/width/height/bg untouched unless sent in detail; guard rich HTML against textChanged flatten.
+        m = yw847_m[0]
+        me, d, mt, qE, jd = m.group("me"), m.group("d"), m.group("mt"), m.group("qE"), m.group("jd")
+        fn_y, ev, nid, get, ro = m.group("fn"), m.group("ev"), m.group("nid"), m.group("get"), m.group("ro")
+        M, lr, ce, xa, ca = m.group("M"), m.group("lr"), m.group("ce"), m.group("xa"), m.group("ca")
+        yw847_repl = (
+            f'function {fn_y}({ev}){{{PATCH_MARKER_V2}const {d}={ev}&&{ev}.detail||{{}},{{nodeId:{nid}}}={d};'
+            f'if({nid}==null||{get}({ro}))return;'
+            f'const {M}={lr}({nid}),{ce}={xa}({M}),{me}={ce}?{ca}({ce}):null;'
+            f'if(!{me}||{me}.type!=="text")return;'
+            f'const _azoh={me}.inner?.html||"",_azrich={rich_re}.test(_azoh)||!!({me}.border||{me}.shadow);'
+            f'const {mt}=(typeof {d}.html==="string"&&{d}.html)?{d}.html:({d}.textChanged&&!_azrich?{qE}({d}.text||""):_azrich?_azoh:{jd}(_azoh,{d}));'
+        )
+        new_content = new_content[:m.start()] + yw847_repl + new_content[m.end():]
+    elif PATCH_MARKER_V2 not in new_content:
+        return None, f"Expected 1 Yw()/Iy() inline commit match, found 8.4.6={len(yw_m)}, 8.4.7={len(yw847_m)}"
 
     # 7. Modal Text properties dialog: preserve rich inner HTML & outer deco styles + exact bg string
     md_m = list(MODAL_DOLLAR_RE.finditer(new_content))
@@ -371,9 +398,10 @@ def _apply_v3_hunks(content):
     f4_m = list(F4_LEN_RE.finditer(new_content))
     if len(f4_m) == 1:
         m = f4_m[0]
-        f4_repl = '!(!a||!i||i.length>300||!mW.has(a)||yW.test(i)||(a==="visibility"&&!/^(visible|hidden)$/i.test(i)))'
+        k, v, mw, yw = m.group("k"), m.group("v"), m.group("mw"), m.group("yw")
+        f4_repl = f'!(!{k}||!{v}||{v}.length>300||!{mw}.has({k})||{yw}.test({v})||({k}==="visibility"&&!/^(visible|hidden)$/i.test({v})))'
         new_content = new_content[:m.start()] + f4_repl + new_content[m.end():]
-    elif 'i.length>300' not in new_content:
+    elif '.length>300' not in new_content:
         return None, f"Expected 1 F4 length check match, found {len(f4_m)}"
 
     # 9c. Upgrade already-applied V2 modal branch in-place to preserve exact outer bg string
@@ -407,9 +435,10 @@ def patch_lab_shell_file(target_path, dry_run=False, check_mode=False):
         and 'box-shadow:' in content
         and 'e.border&&' in content
         and not YW_RE.search(content)
+        and not YW_847_RE.search(content)
         and not MODAL_DOLLAR_RE.search(content)
         and '"visibility"' in content
-        and "i.length>300" in content
+        and ".length>300" in content
     ):
         log(f"{fname}: Upstream lab-shell already preserves border/box-shadow/box-sizing, rich HTML, visibility & 300-char CSS.", "UPSTREAM RESOLVED")
         return "upstream"
