@@ -28,6 +28,130 @@ CSS_MARKER = "/* AZAM-PATCH:OV-CSS */"
 TOPOMAP_MARKER = "# AZAM-PATCH:OV-IF"
 ROUTEOV_MARKER = "# AZAM-PATCH:OV-PY"
 ROUTEOV_V2_MARKER = "# AZAM-PATCH:OV-PY-V2"
+ROUTEOV_V3_MARKER = "# AZAM-PATCH:OV-PY-V3"
+
+TRACE_EIGRP_847_CORE = '''    fwd_dir, fwd_order, role, metric, edge_rd, edge_fd = {}, {}, {}, {}, {}, {}
+    lb_edges, backup_dir, infeasible_dir, origin = set(), {}, {}, set()
+    notes, offcanvas, visited = [], [], set()
+
+    def _offcanvas(node, iface, nh, r):
+        nh = nh or ""
+        for o in offcanvas:
+            if o["node"] == node and o["iface"] == iface and o["nexthop"] == nh:
+                return
+        peer = ip2node.get(nh)
+        if peer == node:
+            peer = None
+        offcanvas.append({"node": node, "iface": iface, "kind": _iface_kind(iface),
+                          "nexthop": nh, "role": r, "peer": peer})
+
+    queue = [(root, 0)]
+    while queue:
+        node, hop = queue.pop(0)
+        if node in visited:
+            continue
+        visited.add(node)
+        entry = eigrp_by_node.get(str(node), eigrp_by_node.get(node, {})).get(prefix)
+        s_blocks, fs_blocks, nf_blocks, role_blocks = [], [], [], []
+        node_fd = entry.get("fd") if entry else None
+        if entry:
+            if entry.get("connected"):
+                origin.add(node)
+            s_blocks, fs_blocks, nf_blocks = _eigrp_classify(entry)
+            for b in s_blocks:
+                role_blocks.append((b, "S"))
+            for b in fs_blocks:
+                role_blocks.append((b, "FS"))
+
+        def _role_for(iface, nh, peer):
+            matches = [(b, role_name) for b, role_name in role_blocks
+                       if _same_if(b["iface"], iface)]
+            exact = [(b, role_name) for b, role_name in matches
+                     if b.get("nexthop") == nh]
+            owned = [(b, role_name) for b, role_name in matches
+                     if peer is not None and ip2node.get(b.get("nexthop")) == peer]
+            selected = exact or owned or matches if len(matches) == 1 else exact or owned
+            if selected:
+                b, role_name = selected[0]
+                return role_name, b["td"]
+            return None
+        cef = parse_cef(cef_by_node.get(str(node), cef_by_node.get(node, "")))
+        if cef["local"] or cef["attached"]:
+            origin.add(node)
+        fwd_hops = ([(h["iface"], h["ip"]) for h in cef["nexthops"]]
+                    or [(b["iface"], b.get("nexthop")) for b in s_blocks])
+        fwd_edges = set()
+        is_lb = len(fwd_hops) > 1
+        for iface, nhip in fwd_hops:
+            link = _peer_link(node, iface, nhip)
+            if link is None:
+                r = _role_for(iface, nhip, ip2node.get(nhip) if nhip else None)
+                _offcanvas(node, iface, nhip, r[0] if r else "S")
+                continue
+            peer, edge_idx = link
+            fwd_edges.add(edge_idx)
+            if edge_idx not in fwd_dir:
+                fwd_dir[edge_idx] = "a2b" if node < peer else "b2a"
+                fwd_order[edge_idx] = hop
+                r = _role_for(iface, nhip, peer)
+                if r:
+                    role[edge_idx] = r[0]
+                    metric[edge_idx] = r[1]
+            if is_lb:
+                lb_edges.add(edge_idx)
+            if peer not in visited:
+                queue.append((peer, hop + 1))
+        for b in fs_blocks:
+            link = _peer_link(node, b["iface"], b.get("nexthop"))
+            if link is None:
+                _offcanvas(node, b["iface"], b.get("nexthop"), "FS")
+                continue
+            peer, edge_idx = link
+            if edge_idx in fwd_edges:
+                continue
+            backup_dir.setdefault(edge_idx, "a2b" if node < peer else "b2a")
+            metric.setdefault(edge_idx, b["td"])
+            role.setdefault(edge_idx, "FS")
+        for b in nf_blocks:
+            link = _peer_link(node, b["iface"], b.get("nexthop"))
+            if link is None:
+                continue
+            peer, edge_idx = link
+            if edge_idx in fwd_dir or edge_idx in backup_dir:
+                continue
+            infeasible_dir.setdefault(edge_idx, "a2b" if node < peer else "b2a")
+            metric.setdefault(edge_idx, b["td"])
+            edge_rd.setdefault(edge_idx, b.get("rd"))
+            if node_fd is not None:
+                edge_fd.setdefault(edge_idx, node_fd)
+            role.setdefault(edge_idx, "X")
+
+    edges = []
+    for edge_idx, e in enumerate(adjacencies):
+        lo, hi = e["a_node"], e["b_node"]
+        a, b = (lo, hi) if lo < hi else (hi, lo)
+        a_if, b_if = ((e.get("a_if", ""), e.get("b_if", "")) if lo < hi
+                      else (e.get("b_if", ""), e.get("a_if", "")))
+        fwd = edge_idx in fwd_dir
+        bkp = edge_idx in backup_dir and not fwd
+        edges.append({
+            "a": a, "b": b,
+            "a_if": a_if, "b_if": b_if,
+            "forwarding": fwd,
+            "backup": bkp,
+            "infeasible": edge_idx in infeasible_dir and not fwd and not bkp,
+            "role": role.get(edge_idx, ""),
+            "lb": edge_idx in lb_edges,
+            "order": fwd_order.get(edge_idx),
+            "dir": (fwd_dir.get(edge_idx) or backup_dir.get(edge_idx)
+                    or infeasible_dir.get(edge_idx)),
+            "metric": metric.get(edge_idx),
+            "rd": edge_rd.get(edge_idx),
+            "fd": edge_fd.get(edge_idx),
+        })
+    return {"root": root, "prefix": prefix, "edges": edges,
+            "loadbalance": bool(lb_edges), "offcanvas": offcanvas,
+            "origin": sorted(origin), "notes": notes}'''
 
 TRACE_BGP_847_CORE = '''    path_dir, path_order, ecmp_edges, origin = {}, {}, set(), set()
     visited = set()
@@ -437,9 +561,27 @@ def patch_routeoverlay(root="/", dry_run=False, check_mode=False):
         if old_mi in new_up:
             new_up = new_up.replace(old_mi, new_mi, 1)
             reasons.append("glued B>*i/O>*i")
+        # Repair broken legacy trace_eigrp overwrite (8.4.7 ifpeer values are lists of (peer, edge_idx))
+        broken_eig_re = re.compile(
+            r"    fwd_dir, fwd_order, role, metric, edge_rd, edge_fd = \{\}, \{\}, \{\}, \{\}, \{\}, \{\}.*?\"origin\": sorted\(origin\), \"notes\": notes\}",
+            re.DOTALL,
+        )
+        if "lb_links, backup_dir, infeasible_dir" in new_up and "_peer_link(" in new_up:
+            orig_eig = TRACE_EIGRP_847_CORE
+            if os.path.isfile(rpath + ".orig"):
+                orig_src2 = open(rpath + ".orig", "r", encoding="utf-8", errors="replace").read()
+                m_oeig = broken_eig_re.search(orig_src2)
+                if m_oeig and "lb_edges" in m_oeig.group(0):
+                    orig_eig = m_oeig.group(0)
+            if broken_eig_re.search(new_up):
+                new_up = broken_eig_re.sub(lambda _: orig_eig, new_up, count=1)
+                reasons.append("restored 8.4.7 trace_eigrp()")
         if ROUTEOV_V2_MARKER not in new_up:
             new_up = new_up.replace(ROUTEOV_MARKER, f"{ROUTEOV_MARKER}\n    {ROUTEOV_V2_MARKER}", 1)
             reasons.append("OV-PY-V2 marker")
+        if ROUTEOV_V3_MARKER not in new_up:
+            new_up = new_up.replace(ROUTEOV_V2_MARKER, f"{ROUTEOV_V2_MARKER}\n    {ROUTEOV_V3_MARKER}", 1)
+            reasons.append("OV-PY-V3 marker")
         if new_up != src:
             if check_mode:
                 log(f"pnet_routeoverlay.py needs upgrade ({', '.join(reasons)}) (--check failed).", "WARN")
@@ -450,7 +592,7 @@ def patch_routeoverlay(root="/", dry_run=False, check_mode=False):
             _atomic_write_text(rpath, new_up, mode=0o755, www_chown=False)
             log(f"Upgraded pnet_routeoverlay.py ({', '.join(reasons)}).", "APPLIED")
             return True
-        log("pnet_routeoverlay.py already contains parallel-link & EOS/FRR/IPv6 overlay fixes (v2).", "FIXED")
+        log("pnet_routeoverlay.py already contains parallel-link & EOS/FRR/IPv6 overlay fixes (v3).", "FIXED")
         return True
     if check_mode:
         log("pnet_routeoverlay.py needs parallel-link & EOS/FRR/IPv6 fixes (--check failed).", "WARN")
@@ -468,7 +610,8 @@ def patch_routeoverlay(root="/", dry_run=False, check_mode=False):
     )
     new_parse_ospf = f'''def parse_ospf_if_brief(raw):
     """{ROUTEOV_MARKER}
-    {ROUTEOV_V2_MARKER} -> {{canon_if: {{"cost": int, "area": str, "state": str, "nbrs": str}}}}.
+    {ROUTEOV_V2_MARKER}
+    {ROUTEOV_V3_MARKER} -> {{canon_if: {{"cost": int, "area": str, "state": str, "nbrs": str}}}}.
     Handles IOS, NX-OS, Arista EOS (with VRF column), FRR/Linux & OSPFv3 rows."""
     out = {{}}
     for ln in (raw or "").splitlines():
@@ -752,135 +895,10 @@ def _edge_costs(adjacencies, if_cost_by_node):
         log("pnet_routeoverlay.py trace_bgp() does not match expected 8.4.7 edge_idx implementation; skipping overwrite.", "WARN")
         return False
 
-    # 6. Update trace_eigrp to preserve parallel physical links + a_if/b_if
-    eig_re = re.compile(
-        r"    fwd_dir, fwd_order, role, metric, edge_rd, edge_fd = \{\}, \{\}, \{\}, \{\}, \{\}, \{\}.*?\"origin\": sorted\(origin\), \"notes\": notes\}",
-        re.DOTALL,
-    )
-    new_eig = '''    fwd_dir, fwd_order, role, metric, edge_rd, edge_fd = {}, {}, {}, {}, {}, {}
-    lb_links, backup_dir, infeasible_dir, origin = set(), {}, {}, set()
-    notes, offcanvas, visited = [], [], set()
-
-    def _offcanvas(node, iface, nh, r):
-        nh = nh or ""
-        for o in offcanvas:
-            if o["node"] == node and o["iface"] == iface and o["nexthop"] == nh:
-                return
-        peer = ip2node.get(nh)
-        if peer == node:
-            peer = None
-        offcanvas.append({"node": node, "iface": iface, "kind": _iface_kind(iface),
-                          "nexthop": nh, "role": r, "peer": peer})
-
-    def _phys_key(node, iface, peer):
-        cif = canon_if(iface)
-        for adj_e in adjacencies:
-            ea, eb, ea_if, eb_if = _link_key_pair(adj_e)
-            if {ea, eb} == {node, peer} and ((node == ea and ea_if == cif) or (node == eb and eb_if == cif)):
-                return (ea, eb, ea_if, eb_if)
-        a, c = (node, peer) if node < peer else (peer, node)
-        for adj_e in adjacencies:
-            lk = _link_key_pair(adj_e)
-            if (lk[0], lk[1]) == (a, c):
-                return lk
-        return (a, c, "", "")
-
-    queue = [(root, 0)]
-    while queue:
-        node, hop = queue.pop(0)
-        if node in visited:
-            continue
-        visited.add(node)
-        entry = eigrp_by_node.get(str(node), eigrp_by_node.get(node, {})).get(prefix)
-        s_blocks, fs_blocks, nf_blocks, roles = [], [], [], {}
-        node_fd = entry.get("fd") if entry else None
-        if entry:
-            if entry.get("connected"):
-                origin.add(node)
-            s_blocks, fs_blocks, nf_blocks = _eigrp_classify(entry)
-            for b in s_blocks:
-                roles[b["iface"]] = ("S", b["td"])
-            for b in fs_blocks:
-                roles[b["iface"]] = ("FS", b["td"])
-        cef = parse_cef(cef_by_node.get(str(node), cef_by_node.get(node, "")))
-        if cef["local"] or cef["attached"]:
-            origin.add(node)
-        fwd_hops = ([(h["iface"], h["ip"]) for h in cef["nexthops"]]
-                    or [(b["iface"], b.get("nexthop")) for b in s_blocks])
-        fwd_ifaces = [iface for iface, _ in fwd_hops]
-        is_lb = len(fwd_hops) > 1
-        for iface, nhip in fwd_hops:
-            peer = ifpeer.get((node, iface))
-            if peer is None:
-                r = roles.get(iface)
-                _offcanvas(node, iface, nhip, r[0] if r else "S")
-                continue
-            lk = _phys_key(node, iface, peer)
-            if lk not in fwd_dir:
-                fwd_dir[lk] = "a2b" if node < peer else "b2a"
-                fwd_order[lk] = hop
-                r = roles.get(iface)
-                if r:
-                    role[lk] = r[0]
-                    metric[lk] = r[1]
-            if is_lb:
-                lb_links.add(lk)
-            if peer not in visited:
-                queue.append((peer, hop + 1))
-        for b in fs_blocks:
-            if b["iface"] in fwd_ifaces:
-                continue
-            peer = ifpeer.get((node, b["iface"]))
-            if peer is None:
-                _offcanvas(node, b["iface"], b.get("nexthop"), "FS")
-                continue
-            lk = _phys_key(node, b["iface"], peer)
-            backup_dir.setdefault(lk, "a2b" if node < peer else "b2a")
-            metric.setdefault(lk, b["td"])
-            role.setdefault(lk, "FS")
-        for b in nf_blocks:
-            peer = ifpeer.get((node, b["iface"]))
-            if peer is None:
-                continue
-            lk = _phys_key(node, b["iface"], peer)
-            if lk in fwd_dir or lk in backup_dir:
-                continue
-            infeasible_dir.setdefault(lk, "a2b" if node < peer else "b2a")
-            metric.setdefault(lk, b["td"])
-            edge_rd.setdefault(lk, b.get("rd"))
-            if node_fd is not None:
-                edge_fd.setdefault(lk, node_fd)
-            role.setdefault(lk, "X")
-
-    edges, seen = [], set()
-    for e in adjacencies:
-        a, b, a_if, b_if = _link_key_pair(e)
-        k = (a, b, a_if, b_if)
-        if k in seen:
-            continue
-        seen.add(k)
-        fwd = k in fwd_dir
-        bkp = k in backup_dir and not fwd
-        edges.append({
-            "a": a, "b": b, "a_if": a_if, "b_if": b_if,
-            "forwarding": fwd,
-            "backup": bkp,
-            "infeasible": k in infeasible_dir and not fwd and not bkp,
-            "role": role.get(k, ""),
-            "lb": k in lb_links,
-            "order": fwd_order.get(k),
-            "dir": (fwd_dir.get(k) or backup_dir.get(k) or infeasible_dir.get(k)),
-            "metric": metric.get(k),
-            "rd": edge_rd.get(k),
-            "fd": edge_fd.get(k),
-        })
-    return {"root": root, "prefix": prefix, "edges": edges,
-            "loadbalance": bool(lb_links), "offcanvas": offcanvas,
-            "origin": sorted(origin), "notes": notes}'''
-    if not eig_re.search(new_src):
-        log("Could not match trace_eigrp core in pnet_routeoverlay.py", "WARN")
+    # 6. Preserve stock 8.4.7 trace_eigrp() (already uses edge_idx, _peer_link, _role_for & a_if/b_if)
+    if "_peer_link(" not in new_src or "lb_edges" not in new_src:
+        log("pnet_routeoverlay.py trace_eigrp() does not match expected 8.4.7 edge_idx implementation; skipping overwrite.", "WARN")
         return False
-    new_src = eig_re.sub(lambda _: new_eig, new_src, count=1)
 
     # 7. Append self-tests for parallel ECMP + EOS/FRR/IPv6 parsers inside _selftest()
     st_end = '    print("PASS" if ok else "FAILED")'
