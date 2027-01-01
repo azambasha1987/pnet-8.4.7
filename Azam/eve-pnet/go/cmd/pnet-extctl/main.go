@@ -250,7 +250,7 @@ func handleMAC(ctx context.Context, cmd string, args []string) error {
 			continue
 		}
 		if canRsync {
-			// PNetLab 8.4.6 cluster key is confined to /opt/unetlab via pnet-rrsync.
+			// PNetLab 8.4.7 cluster key is confined to /opt/unetlab via pnet-rrsync.
 			// Use relative rsync from /opt/unetlab with strict host-key checking.
 			sshCmd := fmt.Sprintf("ssh -i %s -o UserKnownHostsFile=%s -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=5", clusterKey, clusterKnown)
 			rels := []string{relSrc}

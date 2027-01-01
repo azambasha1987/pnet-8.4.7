@@ -11,7 +11,7 @@ import (
 	"terraform-provider-pnetlab/internal/provider"
 )
 
-var version = "2.1.4-8.4.6"
+var version = "2.1.4-8.4.7"
 
 func main() {
 	schema := flag.Bool("schema", false, "Print supported Terraform/OpenTofu resources and data sources as JSON")

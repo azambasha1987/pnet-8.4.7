@@ -272,8 +272,6 @@ def apply_all(args):
         ("overlays/eve-pnet-relay-fw", "/usr/local/sbin/eve-pnet-relay-fw", 0o755),
         ("services/pnet-airmesh.service", "/etc/systemd/system/pnet-airmesh.service", 0o644),
         ("overlays/eve-pnet-qemu-mac-hook", "/usr/local/sbin/eve-pnet-qemu-mac-hook", 0o755),
-        ("overlays/c9800-eem-trustpoint.cfg", "/usr/local/share/eve-pnet/c9800-eem-trustpoint.cfg", 0o644),
-        ("overlays/c9800-cvap-bootstrap.py", "/usr/local/share/eve-pnet/c9800-cvap-bootstrap.py", 0o755),
         ("system/eve-pnet-selfheal", "/usr/local/sbin/eve-pnet-selfheal", 0o755),
         ("system/99-eve-pnet-patches", "/etc/apt/apt.conf.d/99-zz-eve-pnet-patches", 0o644),
         ("services/eve-pnet-postupgrade.path", "/etc/systemd/system/eve-pnet-postupgrade.path", 0o644),
@@ -282,6 +280,16 @@ def apply_all(args):
         src = os.path.join(SCRIPT_DIR, src_rel)
         if os.path.isfile(src):
             atomic_copy(src, pjoin(root, dst_abs), mode, dry_run=dry, backup_root=backup_root, sys_root=root)
+
+    # Remove retired guest-lab helper scripts if left behind from earlier releases
+    if not dry:
+        for old_p in (
+            "/usr/local/share/eve-pnet/c9800-eem-trustpoint.cfg",
+            "/usr/local/share/eve-pnet/c9800-cvap-bootstrap.py",
+        ):
+            op = pjoin(root, old_p)
+            if os.path.lexists(op):
+                os.remove(op)
 
     # Deploy airduct shadow-check fixtures on BOTH Master and Satellites
     fix_src = os.path.join(SCRIPT_DIR, "overlays", "airduct-fixtures")
@@ -481,7 +489,6 @@ def check_state(args):
     for p in ("/usr/local/sbin/pnet-extctl", "/usr/local/sbin/pnet-airmesh",
               "/usr/local/sbin/eve-pnet-relay-fw",
               "/etc/systemd/system/pnet-airmesh.service",
-              "/usr/local/share/eve-pnet/c9800-eem-trustpoint.cfg",
               "/usr/local/sbin/eve-pnet-qemu-mac-hook",
               "/etc/apt/apt.conf.d/99-zz-eve-pnet-patches", "/etc/systemd/system/eve-pnet-postupgrade.path"):
         if not os.path.isfile(pjoin(root, p)):

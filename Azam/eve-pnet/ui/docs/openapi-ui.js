@@ -89,7 +89,7 @@ async function init() {
     }
   }
   ops.sort((a, b) => a.tag.localeCompare(b.tag) || a.path.localeCompare(b.path));
-  metaEl.textContent = `OpenAPI ${spec.openapi} · Version ${(spec.info && spec.info.version) || '2.0.0'} · ${ops.length} endpoints · Zero-CDN offline mode`;
+  metaEl.textContent = `OpenAPI ${spec.openapi} · Version ${(spec.info && spec.info.version) || '2.1.4-8.4.7'} · ${ops.length} endpoints · Zero-CDN offline mode`;
 
   let activeTag = '';
   let activeOp = ops[0] || null;

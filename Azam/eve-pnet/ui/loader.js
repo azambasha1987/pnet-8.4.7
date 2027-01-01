@@ -323,7 +323,7 @@ export function createModal(title) {
   return { backdrop, modal, body, close: doClose };
 }
 
-window.__evePnetLoader = { version: 'evepnet200', detectHostTheme, detectHostProfile, applyEpTheme, fetchUserPrefs, saveUserPrefs, fetchLabUI, saveLabUIScope };
+window.__evePnetLoader = { version: 'evepnet203', detectHostTheme, detectHostProfile, applyEpTheme, fetchUserPrefs, saveUserPrefs, fetchLabUI, saveLabUIScope };
 
 async function boot() {
   const path = location.pathname || '/';

@@ -204,7 +204,6 @@ def test_dry_v2_assets():
     """D4: Verify v2.1.4-8.4.7 assets, fixtures, SDK packages, CI templates, and zero CDN refs."""
     for rel in (
         "overlays/gitleaks-pnetlab.toml",
-        "overlays/c9800-eem-trustpoint.cfg",
         "overlays/airduct-fixtures/single_port.json",
         "overlays/airduct-fixtures/split_port.json",
         "services/pnet-airmesh.service",

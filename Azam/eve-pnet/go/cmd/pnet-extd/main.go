@@ -294,7 +294,7 @@ func main() {
 		mcpUpstream  = flag.String("mcp-upstream", envOrDefault("EVE_PNET_MCP_UPSTREAM", "http://127.0.0.1:5701/mcp"), "Upstream native PNETLab 8.4.7 MCP endpoint URL")
 		tlsCert      = flag.String("tls-cert", "/etc/pnetlab/tls/pnetlab.crt", "TLS certificate path")
 		tlsKey       = flag.String("tls-key", "/etc/pnetlab/tls/pnetlab.key", "TLS key path")
-		noTLS        = flag.Bool("no-tls", os.Getenv("EVE_PNET_NO_TLS") == "1", "Serve plain HTTP (used behind Apache reverse proxy)")
+		noTLS        = flag.Bool("no-tls", os.Getenv("EVE_PNET_NO_TLS") == "1", "Serve plain HTTP (reverse-proxy / test mode)")
 		uiDir        = flag.String("ui-dir", "/opt/unetlab/html/ext", "Same-origin /ext/ UI modules directory")
 		extctlPath   = flag.String("extctl", "/usr/local/sbin/pnet-extctl", "Path to privileged pnet-extctl CLI")
 	)

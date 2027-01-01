@@ -13,7 +13,7 @@ import (
 )
 
 func TestProviderContractMatchesSchemaJSON(t *testing.T) {
-	p := New("2.1.4-8.4.6")()
+	p := New("2.1.4-8.4.7")()
 	var sc struct {
 		Version     string   `json:"version"`
 		Resources   []string `json:"resources"`
@@ -22,7 +22,7 @@ func TestProviderContractMatchesSchemaJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(SchemaJSON()), &sc); err != nil {
 		t.Fatalf("SchemaJSON: %v", err)
 	}
-	if sc.Version != "2.1.4-8.4.6" {
+	if sc.Version != "2.1.4-8.4.7" {
 		t.Fatalf("unexpected version %q", sc.Version)
 	}
 	resList := p.Resources(context.Background())

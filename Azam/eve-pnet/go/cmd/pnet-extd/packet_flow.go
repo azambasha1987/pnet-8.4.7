@@ -675,7 +675,7 @@ func (s *server) handleWatchRecordEvents(w http.ResponseWriter, r *http.Request)
 		common.WriteOK(w, "recorded events", rs.snapshot(since))
 		return
 	}
-	// Fallback: check legacy Python linkwatchd events.json if present
+	// Fallback: check active 8.4.7 pnetlab-linkwatchd.py <watch_id>.events.json if present
 	eventsPath, err := safeWatchPath(watchDirPath, wid, ".events.json")
 	if err == nil {
 		if payload, rerr := readWatchEventsJSON(eventsPath, since); rerr == nil {

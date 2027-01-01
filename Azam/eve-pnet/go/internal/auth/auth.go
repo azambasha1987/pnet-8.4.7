@@ -155,7 +155,7 @@ func NewClient(upstreamBase, policyPath string) *Client {
 }
 
 // Load reads persisted GAP-02 role/protocol policy rules from disk if present.
-// Any legacy "users" entries from 8.4.6 are ignored (per-user console_mode is native in 8.4.7).
+// Any legacy "users" entries from prior releases are ignored (per-user console_mode is native in 8.4.7).
 func (p *PolicyStore) Load() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()

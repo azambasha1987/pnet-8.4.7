@@ -82,7 +82,7 @@ func (c *Client) DoJSON(ctx context.Context, method, path string, body any) (map
 func SchemaJSON() string {
 	doc := map[string]any{
 		"provider": "pnetlab",
-		"version":  "2.1.4-8.4.6",
+		"version":  "2.1.4-8.4.7",
 		"framework": "github.com/hashicorp/terraform-plugin-framework",
 		"resources": []string{
 			"pnetlab_lab",
@@ -130,7 +130,7 @@ func (p *PNetLabProvider) Metadata(_ context.Context, _ tfprovider.MetadataReque
 
 func (p *PNetLabProvider) Schema(_ context.Context, _ tfprovider.SchemaRequest, resp *tfprovider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manage PNetLab Go (8.4.6) labs, link conditioning, staging DAGs, wireless RF models, PATs v2, and webhooks via /api/v2/*.",
+		Description: "Manage PNetLab Go (8.4.7) labs, link conditioning, staging DAGs, wireless RF models, PATs v2, and webhooks via /api/v2/*.",
 		Attributes: map[string]schema.Attribute{
 			"address": schema.StringAttribute{
 				Optional:    true,
