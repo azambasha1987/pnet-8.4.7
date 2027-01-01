@@ -420,10 +420,136 @@ html:not([data-azam-skin]):is([data-theme-profile="high-contrast"], [data-theme-
   border-color: var(--lg-danger);
 }
 
-/* DEF-L5: Static framed circular portrait badge (no animation, no aurora mesh) */
+/* DEF-L5: Static framed circular portrait badge + S4 login layout parity (no animation, zero blur) */
+html:not([data-azam-skin]) body.azam-default-login .azam-login-frame {
+  width: 100%;
+  max-width: 464px;
+}
+html:not([data-azam-skin])[data-azam-login-layout="classic"] body.azam-default-login .azam-login-frame {
+  max-width: 400px;
+}
+html:not([data-azam-skin])[data-azam-login-layout="split-hero"] body.azam-default-login .azam-login-frame {
+  max-width: 928px;
+}
+html:not([data-azam-skin]) body.azam-default-login .login-card {
+  width: 100%;
+  max-width: none;
+}
+html:not([data-azam-skin])[data-azam-login-layout="wide-centered"] body.azam-default-login .login-card {
+  padding: 32px 32px 30px;
+}
+html:not([data-azam-skin])[data-azam-login-layout="wide-centered"] body.azam-default-login .brand-text {
+  font-size: 28px;
+}
+html:not([data-azam-skin])[data-azam-login-layout="wide-centered"] body.azam-default-login .field input,
+html:not([data-azam-skin])[data-azam-login-layout="wide-centered"] body.azam-default-login .btn,
+html:not([data-azam-skin])[data-azam-login-layout="split-hero"] body.azam-default-login .field input,
+html:not([data-azam-skin])[data-azam-login-layout="split-hero"] body.azam-default-login .btn {
+  min-height: 48px;
+}
+
+/* S4: Built-in 10-theme Split Hero Deck parity (High Contrast keeps solid #000/#fff purity) */
+html:not([data-azam-skin]) body.azam-default-login .azam-login-deck {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  min-height: 500px;
+  width: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--lg-border-str);
+  background: var(--lg-card);
+  box-shadow: var(--lg-card-shadow);
+}
+html:not([data-azam-skin]):is([data-theme-profile="high-contrast"], [data-theme-profile="high-contrast-light"]) body.azam-default-login .azam-login-deck {
+  border-width: 2px;
+  border-color: var(--lg-border-str);
+  box-shadow: none;
+}
+html:not([data-azam-skin]) body.azam-default-login .azam-login-hero {
+  position: relative;
+  padding: 34px 32px 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--lg-bg-2);
+  border-right: 1px solid var(--lg-border-str);
+}
+html:not([data-azam-skin]) body.azam-default-login .azam-lh-kicker {
+  color: var(--lg-accent);
+}
+html:not([data-azam-skin]) body.azam-default-login .azam-lh-ver {
+  border: 1px solid var(--lg-border-str);
+  background: var(--lg-bg);
+  color: var(--lg-text);
+}
+html:not([data-azam-skin]) body.azam-default-login .azam-login-deck .brand-text {
+  font-size: 34px;
+  color: var(--lg-text);
+}
+html:not([data-azam-skin]) body.azam-default-login .azam-login-deck .login-header {
+  margin: 4px 0 0;
+  font-size: 15px;
+  max-width: 340px;
+  color: var(--lg-text-dim);
+}
+html:not([data-azam-skin]) body.azam-default-login .azam-lh-spec {
+  background: var(--lg-bg);
+  border: 1px solid var(--lg-border);
+}
+html:not([data-azam-skin]) body.azam-default-login .azam-lh-spec span {
+  color: var(--lg-text-dim);
+}
+html:not([data-azam-skin]) body.azam-default-login .azam-lh-spec strong {
+  color: var(--lg-text);
+}
+html:not([data-azam-skin]) body.azam-default-login .azam-login-pane {
+  padding: 44px 38px 34px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+html:not([data-azam-skin]) body.azam-default-login .azam-lp-title {
+  color: var(--lg-text);
+}
+html:not([data-azam-skin]) body.azam-default-login .azam-login-pane .default-account {
+  margin: 0 0 24px;
+  color: var(--lg-text-dim);
+}
+html:not([data-azam-skin]) body.azam-default-login .azam-login-pane .default-account strong {
+  color: var(--lg-text);
+}
+html:not([data-azam-skin]) body.azam-default-login .azam-login-pane .login-card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+@media (max-width: 860px) {
+  html:not([data-azam-skin]) body.azam-default-login .azam-login-deck {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+  html:not([data-azam-skin]) body.azam-default-login .azam-login-hero {
+    border-right: 0;
+    border-bottom: 1px solid var(--lg-border-str);
+    padding: 24px 20px 20px;
+  }
+  html:not([data-azam-skin])[data-azam-login-layout="split-hero"] .azam-default-brand-frame {
+    width: 112px;
+    height: 112px;
+  }
+  html:not([data-azam-skin]) body.azam-default-login .azam-login-deck .brand-text {
+    font-size: 26px;
+  }
+  html:not([data-azam-skin]) body.azam-default-login .azam-login-pane {
+    padding: 26px 22px 24px;
+  }
+}
+
 html:not([data-azam-skin]) .azam-default-brand-frame {
-  width: 86px;
-  height: 86px;
+  width: 112px;
+  height: 112px;
   border-radius: 50%;
   padding: 4px;
   display: inline-flex;
@@ -433,6 +559,14 @@ html:not([data-azam-skin]) .azam-default-brand-frame {
   background: var(--lg-card);
   border: 2px solid var(--lg-accent);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+html:not([data-azam-skin])[data-azam-login-layout="classic"] .azam-default-brand-frame {
+  width: 86px;
+  height: 86px;
+}
+html:not([data-azam-skin])[data-azam-login-layout="split-hero"] .azam-default-brand-frame {
+  width: 160px;
+  height: 160px;
 }
 
 html:not([data-azam-skin]):is([data-theme-profile="high-contrast"], [data-theme-profile="high-contrast-light"]) .azam-default-brand-frame {
@@ -449,6 +583,13 @@ html:not([data-azam-skin]) .azam-default-brand-frame .brand-logo {
   object-position: center center;
   border-radius: 50%;
   user-select: none;
+}
+
+/* Override login.css backdrop blur cleanly on macos-26-light / macos-26-dark built-in themes */
+html:not([data-azam-skin]) body.azam-default-login .login-card,
+html:not([data-azam-skin]) body.azam-default-login .azam-login-deck {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* DEF-L5: Segmented console pill on default login pages (native 8.4.7 .pw-wrap/.pw-toggle used directly) */

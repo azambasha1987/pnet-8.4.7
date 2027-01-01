@@ -171,32 +171,39 @@ func (s *server) handleLabUI(w http.ResponseWriter, r *http.Request) {
 }
 
 type studioSkinFile struct {
-	Skin      string `json:"skin"`
-	Explicit  bool   `json:"explicit"`
-	UpdatedBy string `json:"updated_by,omitempty"`
-	UpdatedAt string `json:"updated_at,omitempty"`
+	Skin        string `json:"skin"`
+	Explicit    bool   `json:"explicit"`
+	LoginLayout string `json:"login_layout,omitempty"`
+	LoginHalo   string `json:"login_halo,omitempty"`
+	UpdatedBy   string `json:"updated_by,omitempty"`
+	UpdatedAt   string `json:"updated_at,omitempty"`
 }
 
 func (s *server) loadStudioSkin() studioSkinFile {
 	var st studioSkinFile
 	if b, err := os.ReadFile(s.studioSkinPath); err == nil {
-		if jerr := json.Unmarshal(b, &st); jerr == nil && st.Explicit {
+		if jerr := json.Unmarshal(b, &st); jerr == nil {
 			if st.Skin != "" && !proxy.ValidStudioSkin(st.Skin) {
 				st.Skin = ""
 			}
-			s.proxy.SetStudioSkin(true, st.Skin)
+			st.LoginLayout = proxy.NormalizeLoginLayout(st.LoginLayout)
+			st.LoginHalo = proxy.NormalizeLoginHalo(st.LoginHalo)
+			s.proxy.SetStudioPrefs(st.Explicit, st.Skin, st.LoginLayout, st.LoginHalo)
 			return st
 		}
 	}
-	return studioSkinFile{}
+	s.proxy.SetStudioPrefs(false, "", proxy.DefaultLoginLayout, proxy.DefaultLoginHalo)
+	return studioSkinFile{LoginLayout: proxy.DefaultLoginLayout, LoginHalo: proxy.DefaultLoginHalo}
 }
 
 func (s *server) handleStudioSkin(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
-		explicit, skin := s.proxy.StudioSkin()
+		explicit, skin, layout, halo := s.proxy.StudioPrefs()
 		common.WriteOK(w, "studio skin", map[string]any{
-			"skin":     skin,
-			"explicit": explicit,
+			"skin":         skin,
+			"explicit":     explicit,
+			"login_layout": layout,
+			"login_halo":   halo,
 		})
 		return
 	}
@@ -209,34 +216,69 @@ func (s *server) handleStudioSkin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Skin string `json:"skin"`
+		Skin        *string `json:"skin"`
+		LoginLayout *string `json:"login_layout"`
+		LoginHalo   *string `json:"login_halo"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
 		common.WriteErr(w, http.StatusBadRequest, "invalid JSON payload")
 		return
 	}
-	skin := strings.TrimSpace(req.Skin)
-	if skin == "none" {
-		skin = ""
-	}
-	if skin != "" && !proxy.ValidStudioSkin(skin) {
-		common.WriteErr(w, http.StatusBadRequest, "unsupported studio skin: "+skin)
+	if req.Skin == nil && req.LoginLayout == nil && req.LoginHalo == nil {
+		common.WriteErr(w, http.StatusBadRequest, "provide skin, login_layout, or login_halo")
 		return
 	}
+	explicit, curSkin, curLayout, curHalo := s.proxy.StudioPrefs()
+	nextSkin := curSkin
+	nextExplicit := explicit
+	if req.Skin != nil {
+		sVal := strings.TrimSpace(*req.Skin)
+		if sVal == "none" {
+			sVal = ""
+		}
+		if sVal != "" && !proxy.ValidStudioSkin(sVal) {
+			common.WriteErr(w, http.StatusBadRequest, "unsupported studio skin: "+sVal)
+			return
+		}
+		nextSkin = sVal
+		nextExplicit = true
+	}
+	nextLayout := curLayout
+	if req.LoginLayout != nil {
+		lVal := strings.TrimSpace(*req.LoginLayout)
+		if !proxy.ValidLoginLayout(lVal) {
+			common.WriteErr(w, http.StatusBadRequest, "unsupported login_layout: "+lVal)
+			return
+		}
+		nextLayout = lVal
+	}
+	nextHalo := curHalo
+	if req.LoginHalo != nil {
+		hVal := strings.TrimSpace(*req.LoginHalo)
+		if !proxy.ValidLoginHalo(hVal) {
+			common.WriteErr(w, http.StatusBadRequest, "unsupported login_halo: "+hVal)
+			return
+		}
+		nextHalo = hVal
+	}
 	st := studioSkinFile{
-		Skin:      skin,
-		Explicit:  true,
-		UpdatedBy: admin.Username,
-		UpdatedAt: time.Now().UTC().Format(time.RFC3339),
+		Skin:        nextSkin,
+		Explicit:    nextExplicit,
+		LoginLayout: nextLayout,
+		LoginHalo:   nextHalo,
+		UpdatedBy:   admin.Username,
+		UpdatedAt:   time.Now().UTC().Format(time.RFC3339),
 	}
 	if err := common.AtomicWriteJSON(s.studioSkinPath, st, 0o644); err != nil {
 		common.WriteErr(w, http.StatusInternalServerError, "failed to save studio skin: "+err.Error())
 		return
 	}
-	s.proxy.SetStudioSkin(true, skin)
+	s.proxy.SetStudioPrefs(nextExplicit, nextSkin, nextLayout, nextHalo)
 	common.WriteOK(w, "studio skin saved", map[string]any{
-		"skin":     skin,
-		"explicit": true,
+		"skin":         nextSkin,
+		"explicit":     nextExplicit,
+		"login_layout": nextLayout,
+		"login_halo":   nextHalo,
 	})
 }
 

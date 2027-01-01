@@ -91,6 +91,41 @@ func TestInjectStudioSkinMeta(t *testing.T) {
 	}
 }
 
+func TestInjectLoginPrefsMeta(t *testing.T) {
+	orig := []byte(`<html><head><title>Login</title><script src="/assets-common/js/pnetlab-azam-skins.js"></script></head><body><script>var x='<meta name="azam-login-layout" content="keep-me">';</script></body></html>`)
+	// Default normalization on invalid values -> wide-centered + static
+	got := InjectLoginPrefsMeta(orig, "bogus", "bogus")
+	if !bytes.Contains(got, []byte(`<meta name="azam-login-layout" content="wide-centered">`)) {
+		t.Fatalf("expected wide-centered default, got %s", string(got))
+	}
+	if !bytes.Contains(got, []byte(`<meta name="azam-login-halo" content="static">`)) {
+		t.Fatalf("expected static halo default, got %s", string(got))
+	}
+	// Replace cleanly + idempotent + leaves <body> untouched
+	replaced := InjectLoginPrefsMeta(got, "split-hero", "spin")
+	if bytes.Count(replaced, []byte("azam-login-layout")) != 2 { // 1 in <head>, 1 in <body> script literal
+		t.Fatalf("expected single head meta + body literal intact, got %s", string(replaced))
+	}
+	head := replaced[:bytes.Index(replaced, []byte("</head>"))]
+	if !bytes.Contains(head, []byte(`content="split-hero"`)) || !bytes.Contains(head, []byte(`content="spin"`)) {
+		t.Fatalf("expected replaced head metas, got %s", string(head))
+	}
+	if bytes.Index(head, []byte("azam-login-layout")) > bytes.Index(head, []byte("pnetlab-azam-skins.js")) {
+		t.Fatal("expected login meta before pnetlab-azam-skins.js")
+	}
+	if !bytes.Contains(replaced, []byte("keep-me")) {
+		t.Fatal("expected body literal untouched")
+	}
+	// SetStudioSkin preserves login prefs
+	h := &Handler{}
+	h.SetStudioPrefs(true, "acid-matrix", "split-hero", "spin")
+	h.SetStudioSkin(true, "obsidian-linear")
+	exp, sk, lay, ha := h.StudioPrefs()
+	if !exp || sk != "obsidian-linear" || lay != "split-hero" || ha != "spin" {
+		t.Fatalf("SetStudioSkin failed to preserve prefs: %v %q %q %q", exp, sk, lay, ha)
+	}
+}
+
 func TestEnrichAuthPayloadLocksHTML5(t *testing.T) {
 	ps := auth.NewClient("", filepath.Join(t.TempDir(), "policy.json")).Policies
 	if err := ps.SetPolicy("role", "editor", auth.ConsolePolicyEntry{Default: auth.ModeNative}, "admin"); err != nil {

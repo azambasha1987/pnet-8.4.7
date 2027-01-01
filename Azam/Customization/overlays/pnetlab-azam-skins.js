@@ -8,7 +8,31 @@
 
   var STORAGE_KEY = 'pnq.azam.skin';
   var SERVER_SYNC_KEY = 'pnq.azam.skin.server';
+  var LAYOUT_KEY = 'pnq.azam.loginLayout';
+  var LAYOUT_SERVER_KEY = 'pnq.azam.loginLayout.server';
+  var HALO_KEY = 'pnq.azam.loginHalo';
+  var HALO_SERVER_KEY = 'pnq.azam.loginHalo.server';
   var DEFAULT_EVENT = 'azam:skin-change';
+  var DEFAULT_LOGIN_LAYOUT = 'wide-centered';
+  var DEFAULT_LOGIN_HALO = 'static';
+
+  var LOGIN_LAYOUTS = [
+    {
+      id: 'wide-centered',
+      label: 'Wide Centered',
+      desc: '464px centered card · 116px portrait · roomy 48px inputs'
+    },
+    {
+      id: 'split-hero',
+      label: 'Split Hero Deck',
+      desc: '928px 2-column command deck · 176px portrait · collapses on mobile'
+    },
+    {
+      id: 'classic',
+      label: 'Classic Compact',
+      desc: '400px pre-Wave-2 proportions · fixed width (no shrink-wrap)'
+    }
+  ];
 
   var SKINS = [
     {
@@ -71,14 +95,80 @@
     return typeof id === 'string' && Object.prototype.hasOwnProperty.call(SKIN_MAP, id);
   }
 
-  function readMetaDefault() {
+  function isValidLoginLayout(id) {
+    return id === 'wide-centered' || id === 'split-hero' || id === 'classic';
+  }
+
+  function isValidLoginHalo(id) {
+    return id === 'static' || id === 'spin';
+  }
+
+  function readMetaVal(name) {
     try {
-      var m = document.querySelector('meta[name="azam-default-skin"]');
-      var v = m ? (m.getAttribute('content') || '').trim() : '';
-      return isValidSkin(v) ? v : '';
+      var m = document.querySelector('meta[name="' + name + '"]');
+      return m ? (m.getAttribute('content') || '').trim() : '';
     } catch (e) {
       return '';
     }
+  }
+
+  function readMetaDefault() {
+    var v = readMetaVal('azam-default-skin');
+    return isValidSkin(v) ? v : '';
+  }
+
+  function getLoginPref(metaName, storageKey, serverKey, validator, fallback) {
+    var rawMeta = readMetaVal(metaName);
+    var serverVal = validator(rawMeta) ? rawMeta : '';
+    var stored = null;
+    var lastServer = null;
+    try {
+      stored = root.localStorage.getItem(storageKey);
+      lastServer = root.localStorage.getItem(serverKey);
+    } catch (e) {}
+    if (serverVal && lastServer !== serverVal) {
+      try {
+        root.localStorage.setItem(serverKey, serverVal);
+        root.localStorage.setItem(storageKey, serverVal);
+      } catch (e2) {}
+      return serverVal;
+    }
+    if (stored && validator(stored)) return stored;
+    if (serverVal) return serverVal;
+    return fallback;
+  }
+
+  function getLoginLayout() {
+    return getLoginPref('azam-login-layout', LAYOUT_KEY, LAYOUT_SERVER_KEY, isValidLoginLayout, DEFAULT_LOGIN_LAYOUT);
+  }
+
+  function getLoginHalo() {
+    return getLoginPref('azam-login-halo', HALO_KEY, HALO_SERVER_KEY, isValidLoginHalo, DEFAULT_LOGIN_HALO);
+  }
+
+  function applyLoginAttrs(layout, halo) {
+    var docEl = document.documentElement;
+    if (!docEl) return;
+    var l = isValidLoginLayout(layout) ? layout : getLoginLayout();
+    var h = isValidLoginHalo(halo) ? halo : getLoginHalo();
+    docEl.setAttribute('data-azam-login-layout', l);
+    docEl.setAttribute('data-azam-login-halo', h);
+  }
+
+  function setMetaTag(name, content) {
+    try {
+      var metaEl = document.querySelector('meta[name="' + name + '"]');
+      if (content) {
+        if (!metaEl && document.head) {
+          metaEl = document.createElement('meta');
+          metaEl.setAttribute('name', name);
+          document.head.appendChild(metaEl);
+        }
+        if (metaEl) metaEl.setAttribute('content', content);
+      } else if (metaEl) {
+        metaEl.remove();
+      }
+    } catch (e) {}
   }
 
   function getActiveSkin() {
@@ -143,34 +233,38 @@
   }
 
   var persistSeq = 0;
-  function persistServerSkin(next, onSuccess, onError) {
+  function persistServerPrefs(payload, onSuccess, onError) {
     if (typeof root.fetch !== 'function') return Promise.resolve(false);
     var mySeq = ++persistSeq;
     return root.fetch('/api/ext/studio-skin', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ skin: next || 'none' })
+      body: JSON.stringify(payload)
     }).then(function (resp) {
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
-      // Ignore stale out-of-order responses when the user rapidly switches skins.
       if (mySeq !== persistSeq) return false;
-      try { root.localStorage.setItem(SERVER_SYNC_KEY, next); } catch (e) {}
-      // Keep live <meta name="azam-default-skin"> in sync so subsequent pnq:theme-change events
-      // do not read a stale pre-POST meta value and revert the user's new selection.
-      try {
-        var metaEl = document.querySelector('meta[name="azam-default-skin"]');
-        if (next) {
-          if (!metaEl && document.head) {
-            metaEl = document.createElement('meta');
-            metaEl.setAttribute('name', 'azam-default-skin');
-            document.head.appendChild(metaEl);
-          }
-          if (metaEl) metaEl.setAttribute('content', next);
-        } else if (metaEl) {
-          metaEl.remove();
-        }
-      } catch (e2) {}
+      if (Object.prototype.hasOwnProperty.call(payload, 'skin')) {
+        var nextSkin = payload.skin === 'none' ? '' : (payload.skin || '');
+        try { root.localStorage.setItem(SERVER_SYNC_KEY, nextSkin); } catch (e) {}
+        setMetaTag('azam-default-skin', nextSkin);
+      }
+      if (Object.prototype.hasOwnProperty.call(payload, 'login_layout')) {
+        var nextLay = payload.login_layout;
+        try {
+          root.localStorage.setItem(LAYOUT_SERVER_KEY, nextLay);
+          root.localStorage.setItem(LAYOUT_KEY, nextLay);
+        } catch (e2) {}
+        setMetaTag('azam-login-layout', nextLay);
+      }
+      if (Object.prototype.hasOwnProperty.call(payload, 'login_halo')) {
+        var nextHalo = payload.login_halo;
+        try {
+          root.localStorage.setItem(HALO_SERVER_KEY, nextHalo);
+          root.localStorage.setItem(HALO_KEY, nextHalo);
+        } catch (e3) {}
+        setMetaTag('azam-login-halo', nextHalo);
+      }
       if (typeof onSuccess === 'function') onSuccess();
       return true;
     }).catch(function (err) {
@@ -178,6 +272,30 @@
       if (typeof onError === 'function') onError(err);
       return false;
     });
+  }
+
+  function persistServerSkin(next, onSuccess, onError) {
+    return persistServerPrefs({ skin: next || 'none' }, onSuccess, onError);
+  }
+
+  function setLoginLayout(layoutId, opts) {
+    var next = isValidLoginLayout(layoutId) ? layoutId : DEFAULT_LOGIN_LAYOUT;
+    try { root.localStorage.setItem(LAYOUT_KEY, next); } catch (e) {}
+    applyLoginAttrs(next, getLoginHalo());
+    if (opts && opts.persistServer) {
+      persistServerPrefs({ login_layout: next }, opts.onSuccess, opts.onError);
+    }
+    return next;
+  }
+
+  function setLoginHalo(haloMode, opts) {
+    var next = isValidLoginHalo(haloMode) ? haloMode : DEFAULT_LOGIN_HALO;
+    try { root.localStorage.setItem(HALO_KEY, next); } catch (e) {}
+    applyLoginAttrs(getLoginLayout(), next);
+    if (opts && opts.persistServer) {
+      persistServerPrefs({ login_halo: next }, opts.onSuccess, opts.onError);
+    }
+    return next;
   }
 
   function setSkin(skinId, opts) {
@@ -198,6 +316,7 @@
   // Run immediately in <head> before first paint to prevent FOUC
   var initialSkin = getActiveSkin();
   applySkinToRoot(initialSkin);
+  applyLoginAttrs(getLoginLayout(), getLoginHalo());
 
   // Re-assert Studio boot color if stock pnq-theme finishes async config load
   root.addEventListener('pnq:theme-change', function () {
@@ -214,6 +333,14 @@
     if (e.key === STORAGE_KEY || e.key === null) {
       applySkinToRoot(getActiveSkin());
       syncThemeCards();
+    }
+    if (e.key === LAYOUT_KEY || e.key === HALO_KEY || e.key === null) {
+      var prevLay = document.documentElement ? document.documentElement.getAttribute('data-azam-login-layout') : '';
+      applyLoginAttrs(getLoginLayout(), getLoginHalo());
+      syncLoginLayoutPicker();
+      if (document.getElementById('login-form') && e.key === LAYOUT_KEY && prevLay !== getLoginLayout()) {
+        root.location.reload();
+      }
     }
   });
 
@@ -276,6 +403,121 @@
     }
   }
 
+  function mountLoginLayout() {
+    var form = document.getElementById('login-form');
+    if (!form) return;
+    var wrap = form.closest('.login-wrap');
+    if (!wrap) return;
+    var layout = getLoginLayout();
+    applyLoginAttrs(layout, getLoginHalo());
+    if (document.querySelector('.azam-login-frame')) return;
+
+    var frame = document.createElement('div');
+    frame.className = 'azam-login-frame';
+
+    if (layout === 'split-hero') {
+      var deck = document.createElement('div');
+      deck.className = 'azam-login-deck';
+
+      var hero = document.createElement('section');
+      hero.className = 'azam-login-hero';
+      hero.setAttribute('aria-label', 'Platform identity');
+
+      var heroTop = document.createElement('div');
+      heroTop.className = 'azam-lh-top';
+      var kicker = document.createElement('span');
+      kicker.className = 'azam-lh-kicker';
+      kicker.textContent = '● Lab Platform';
+      var verPill = document.createElement('span');
+      verPill.className = 'azam-lh-ver';
+      verPill.id = 'azam-lh-ver';
+      verPill.textContent = 'v…';
+      heroTop.appendChild(kicker);
+      heroTop.appendChild(verPill);
+
+      var heroCenter = document.createElement('div');
+      heroCenter.className = 'azam-lh-center';
+      var brand = wrap.querySelector('.brand');
+      var hdr = document.getElementById('login-header');
+      var verLine = document.getElementById('version-line');
+      if (brand) heroCenter.appendChild(brand);
+      if (hdr) heroCenter.appendChild(hdr);
+      if (verLine) {
+        verLine.classList.add('azam-lh-ver-src');
+        heroCenter.appendChild(verLine);
+      }
+
+      var specs = document.createElement('div');
+      specs.className = 'azam-lh-specs';
+      var specItems = [
+        ['Engine', 'PNetLab Go'],
+        ['Render', '0px Blur'],
+        ['Idle Load', '0% CPU']
+      ];
+      for (var si = 0; si < specItems.length; si++) {
+        var sp = document.createElement('div');
+        sp.className = 'azam-lh-spec';
+        var sk = document.createElement('span');
+        sk.textContent = specItems[si][0];
+        var sv = document.createElement('strong');
+        sv.textContent = specItems[si][1];
+        sp.appendChild(sk);
+        sp.appendChild(sv);
+        specs.appendChild(sp);
+      }
+
+      hero.appendChild(heroTop);
+      hero.appendChild(heroCenter);
+      hero.appendChild(specs);
+
+      var pane = document.createElement('section');
+      pane.className = 'azam-login-pane';
+      var paneH = document.createElement('h1');
+      paneH.className = 'azam-lp-title';
+      paneH.textContent = 'Sign in to Workspace';
+      pane.appendChild(paneH);
+      var defAcc = document.getElementById('default-account');
+      if (defAcc) pane.appendChild(defAcc);
+      pane.appendChild(form);
+
+      deck.appendChild(hero);
+      deck.appendChild(pane);
+      frame.appendChild(deck);
+
+      var firstFoot = wrap.querySelector('.footnote');
+      if (firstFoot) wrap.insertBefore(frame, firstFoot);
+      else wrap.appendChild(frame);
+
+      // Mirror live #version-value from stock login.js -> disconnect observer once resolved
+      var verVal = document.getElementById('version-value');
+      if (verVal) {
+        var syncVer = function () {
+          var t = (verVal.textContent || '').trim();
+          if (t && t !== '…' && t !== '...') {
+            verPill.textContent = t === '—' ? 'v—' : ('v' + t.replace(/^v/i, ''));
+            return true;
+          }
+          return false;
+        };
+        if (!syncVer() && typeof MutationObserver === 'function') {
+          var vObs = new MutationObserver(function () {
+            if (syncVer()) vObs.disconnect();
+          });
+          vObs.observe(verVal, { childList: true, characterData: true, subtree: true });
+          setTimeout(function () { vObs.disconnect(); }, 10000);
+        }
+      }
+      return;
+    }
+
+    // wide-centered / classic: keep vertical stack, wrap .login-card in explicit-width L-bracket frame
+    var card = form.closest('.login-card');
+    if (card && card.parentElement) {
+      card.parentElement.insertBefore(frame, card);
+      frame.appendChild(card);
+    }
+  }
+
   function enhanceLogin() {
     if (!getActiveSkin()) return;
     var form = document.getElementById('login-form');
@@ -284,14 +526,7 @@
     if (!body || body.classList.contains('azam-login-active')) return;
     body.classList.add('azam-login-active');
 
-    // Wave 2 #2: Wrap .login-card in static L-bracket frame (no clip-path conflict)
-    var card = form.closest('.login-card');
-    if (card && card.parentElement && !card.parentElement.classList.contains('azam-login-frame')) {
-      var frame = document.createElement('div');
-      frame.className = 'azam-login-frame';
-      card.parentElement.insertBefore(frame, card);
-      frame.appendChild(card);
-    }
+    mountLoginLayout();
 
     // Static L2 dot-matrix mesh + subtle SVG network arcs behind login card
     var mesh = document.createElement('div');
@@ -425,9 +660,198 @@
     }
   }
 
+  function syncLoginLayoutPicker() {
+    var picker = document.getElementById('azam-login-picker');
+    if (!picker) return;
+    var curLayout = getLoginLayout();
+    var curHalo = getLoginHalo();
+    var btns = picker.querySelectorAll('[data-azam-login-layout-btn]');
+    for (var i = 0; i < btns.length; i++) {
+      var id = btns[i].getAttribute('data-azam-login-layout-btn');
+      var on = id === curLayout;
+      btns[i].classList.toggle('is-active', on);
+      btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+      var tag = btns[i].querySelector('.azam-lp-tag');
+      if (tag) tag.hidden = !on;
+    }
+    var chk = picker.querySelector('#azam-login-halo-static');
+    if (chk) chk.checked = curHalo !== 'spin';
+  }
+
+  function buildLoginWireframe(id) {
+    var thumb = document.createElement('span');
+    thumb.className = 'azam-lp-thumb';
+    thumb.setAttribute('aria-hidden', 'true');
+    if (id === 'split-hero') {
+      thumb.innerHTML =
+        '<span class="azam-wf-split">' +
+          '<span class="azam-wf-l"><i class="azam-wf-dot"></i><i class="azam-wf-line"></i></span>' +
+          '<span class="azam-wf-r"><i class="azam-wf-inp"></i><i class="azam-wf-inp"></i><i class="azam-wf-btn"></i></span>' +
+        '</span>';
+    } else if (id === 'wide-centered') {
+      thumb.innerHTML =
+        '<span class="azam-wf-cent">' +
+          '<i class="azam-wf-dot azam-wf-dot--m"></i>' +
+          '<span class="azam-wf-card azam-wf-card--w"><i class="azam-wf-inp"></i><i class="azam-wf-inp"></i><i class="azam-wf-btn"></i></span>' +
+        '</span>';
+    } else {
+      thumb.innerHTML =
+        '<span class="azam-wf-cent">' +
+          '<i class="azam-wf-dot azam-wf-dot--s"></i>' +
+          '<span class="azam-wf-card azam-wf-card--c"><i class="azam-wf-inp"></i><i class="azam-wf-inp"></i><i class="azam-wf-btn"></i></span>' +
+        '</span>';
+    }
+    return thumb;
+  }
+
+  function mountLoginLayoutPicker(themeCard) {
+    if (!themeCard || !themeCard.parentElement) return;
+    var isAdm = Boolean(root.PnqApp && root.PnqApp.isAdmin === true);
+    var existing = document.getElementById('azam-login-picker');
+    if (!isAdm) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (existing) {
+      syncLoginLayoutPicker();
+      return;
+    }
+
+    var box = document.createElement('section');
+    box.id = 'azam-login-picker';
+    box.className = 'azam-login-picker card';
+    box.setAttribute('aria-label', 'Login Screen Layout');
+
+    var head = document.createElement('div');
+    head.className = 'azam-lp-head';
+    var headLeft = document.createElement('div');
+    var hTitle = document.createElement('h2');
+    hTitle.className = 'azam-lp-heading';
+    hTitle.textContent = 'Login Screen Layout';
+    var hSub = document.createElement('p');
+    hSub.className = 'azam-lp-sub';
+    hSub.textContent = 'Server-wide default for /login/ (saved in studio-skin.json · zero flash on incognito browsers)';
+    headLeft.appendChild(hTitle);
+    headLeft.appendChild(hSub);
+
+    var headRight = document.createElement('div');
+    headRight.className = 'azam-lp-head-right';
+    var pill = document.createElement('span');
+    pill.className = 'azam-lp-pill';
+    pill.textContent = '0% CPU · 0px BLUR';
+    var prev = document.createElement('a');
+    prev.className = 'azam-lp-preview';
+    prev.href = '/login/';
+    prev.target = '_blank';
+    prev.rel = 'noopener noreferrer';
+    prev.textContent = 'Preview /login/ ↗';
+    headRight.appendChild(pill);
+    headRight.appendChild(prev);
+
+    head.appendChild(headLeft);
+    head.appendChild(headRight);
+    box.appendChild(head);
+
+    var grid = document.createElement('div');
+    grid.className = 'azam-lp-grid';
+
+    var statusNote = document.createElement('span');
+    statusNote.className = 'azam-lp-status';
+    statusNote.textContent = 'Admin-only · applies to fresh & incognito browsers';
+
+    LOGIN_LAYOUTS.forEach(function (item) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'azam-lp-opt';
+      btn.setAttribute('data-azam-login-layout-btn', item.id);
+      btn.setAttribute('aria-pressed', 'false');
+
+      var meta = document.createElement('span');
+      meta.className = 'azam-lp-meta';
+      var mRow = document.createElement('span');
+      mRow.className = 'azam-lp-mrow';
+      var mName = document.createElement('span');
+      mName.className = 'azam-lp-name';
+      mName.textContent = item.label;
+      var mTag = document.createElement('span');
+      mTag.className = 'azam-lp-tag';
+      mTag.textContent = 'ACTIVE';
+      mTag.hidden = true;
+      mRow.appendChild(mName);
+      mRow.appendChild(mTag);
+
+      var mDesc = document.createElement('span');
+      mDesc.className = 'azam-lp-desc';
+      mDesc.textContent = item.desc;
+      meta.appendChild(mRow);
+      meta.appendChild(mDesc);
+
+      btn.appendChild(buildLoginWireframe(item.id));
+      btn.appendChild(meta);
+
+      btn.addEventListener('click', function () {
+        setLoginLayout(item.id, {
+          persistServer: true,
+          onSuccess: function () {
+            statusNote.textContent = item.label + ' saved server-side for /login/.';
+            if (root.PnqApp && root.PnqApp.toast) {
+              root.PnqApp.toast('Login layout saved: ' + item.label, 'ok');
+            }
+          },
+          onError: function (err) {
+            statusNote.textContent = 'Failed to save login layout (' + (err && err.message || err) + ').';
+            if (root.PnqApp && root.PnqApp.toast) {
+              root.PnqApp.toast('Could not save login layout: ' + (err && err.message || err), 'warn');
+            }
+          }
+        });
+        syncLoginLayoutPicker();
+      });
+
+      grid.appendChild(btn);
+    });
+    box.appendChild(grid);
+
+    var foot = document.createElement('div');
+    foot.className = 'azam-lp-foot';
+    var chkLbl = document.createElement('label');
+    chkLbl.className = 'azam-lp-chk';
+    var chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.id = 'azam-login-halo-static';
+    chk.addEventListener('change', function () {
+      var mode = chk.checked ? 'static' : 'spin';
+      setLoginHalo(mode, {
+        persistServer: true,
+        onSuccess: function () {
+          statusNote.textContent = mode === 'static'
+            ? 'Static zero-CPU halo saved.'
+            : 'Slow /login/-only halo spin enabled.';
+          if (root.PnqApp && root.PnqApp.toast) {
+            root.PnqApp.toast(mode === 'static' ? 'Static zero-CPU halo enabled.' : 'Login halo spin enabled.', 'ok');
+          }
+        },
+        onError: function (err) {
+          statusNote.textContent = 'Failed to save halo setting (' + (err && err.message || err) + ').';
+        }
+      });
+    });
+    var chkTxt = document.createElement('span');
+    chkTxt.textContent = 'Static zero-CPU portrait halo (recommended — turn off to re-enable slow /login/-only halo spin)';
+    chkLbl.appendChild(chk);
+    chkLbl.appendChild(chkTxt);
+    foot.appendChild(chkLbl);
+    foot.appendChild(statusNote);
+    box.appendChild(foot);
+
+    themeCard.parentElement.insertBefore(box, themeCard.nextSibling);
+    syncLoginLayoutPicker();
+  }
+
   function mountSystemThemes() {
     var card = document.querySelector('.theme-card');
     if (!card) return;
+    mountLoginLayoutPicker(card);
     var options = card.querySelector('.theme-options');
     if (!options || options.querySelector('[data-azam-skin-option]')) {
       syncThemeCards();
@@ -855,8 +1279,14 @@
 
   root.AzamSkins = {
     skins: SKINS,
+    loginLayouts: LOGIN_LAYOUTS,
     get: getActiveSkin,
     set: setSkin,
-    apply: applySkinToRoot
+    apply: applySkinToRoot,
+    getLoginLayout: getLoginLayout,
+    setLoginLayout: setLoginLayout,
+    getLoginHalo: getLoginHalo,
+    setLoginHalo: setLoginHalo,
+    mountLoginLayout: mountLoginLayout
   };
 })(window);

@@ -716,26 +716,40 @@ html[data-azam-skin] body.azam-login-active .brand {
   gap: 10px;
 }
 
-/* Circular uncropped portrait halo container (90x90) */
+/* Circular uncropped portrait halo container (static 0% CPU by default; spin opt-in via data-azam-login-halo="spin") */
 .azam-brand-halo {
   position: relative;
-  width: 90px;
-  height: 90px;
+  width: 116px;
+  height: 116px;
   border-radius: 50%;
-  padding: 3px;
+  padding: 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 0 0 8px rgba(var(--azam-accent-rgb), 0.06), 0 14px 36px rgba(0, 0, 0, 0.58);
+}
+
+html[data-azam-login-layout="classic"] .azam-brand-halo {
+  width: 90px;
+  height: 90px;
+  padding: 3px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+
+html[data-azam-login-layout="split-hero"] .azam-brand-halo {
+  width: 176px;
+  height: 176px;
+  padding: 4px;
+  box-shadow: 0 0 0 12px rgba(var(--azam-accent-rgb), 0.06), 0 18px 40px rgba(0, 0, 0, 0.62);
 }
 
 .azam-brand-halo-aura {
   position: absolute;
-  inset: -9px;
+  inset: -10px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(var(--azam-accent-rgb), 0.42) 0%, rgba(var(--azam-accent-rgb), 0) 70%);
+  background: radial-gradient(circle, rgba(var(--azam-accent-rgb), 0.34) 0%, rgba(var(--azam-accent-rgb), 0) 70%);
   pointer-events: none;
-  animation: azam-halo-breathe 4.8s ease-in-out infinite;
+  opacity: 0.70;
 }
 
 .azam-brand-halo-ring {
@@ -744,6 +758,13 @@ html[data-azam-skin] body.azam-login-active .brand {
   border-radius: 50%;
   background: var(--azam-halo-grad);
   pointer-events: none;
+}
+
+html[data-azam-login-halo="spin"] .azam-brand-halo-aura {
+  animation: azam-halo-breathe 4.8s ease-in-out infinite;
+}
+
+html[data-azam-login-halo="spin"] .azam-brand-halo-ring {
   animation: azam-halo-spin 9s linear infinite;
   will-change: transform;
 }
@@ -809,29 +830,503 @@ html[data-azam-skin] body.azam-login-active .footnote {
   color: var(--azam-text);
 }
 
-/* Wave 2 #2: Chamfered /login/ card + 1px L-bracket corner frame + mono footer */
+/* Wave 2 #2 + Login Layout Switcher: explicit-width L-bracket frame (fixes c66cb7b shrink-wrap) */
 html[data-azam-skin] body.azam-login-active .azam-login-frame {
   position: relative;
-  padding: 12px;
+  width: 100%;
+  max-width: 492px;
+  padding: 14px;
   background:
-    linear-gradient(var(--azam-accent), var(--azam-accent)) left top / 18px 1.5px no-repeat,
-    linear-gradient(var(--azam-accent), var(--azam-accent)) left top / 1.5px 18px no-repeat,
-    linear-gradient(var(--azam-accent), var(--azam-accent)) right top / 18px 1.5px no-repeat,
-    linear-gradient(var(--azam-accent), var(--azam-accent)) right top / 1.5px 18px no-repeat,
-    linear-gradient(var(--azam-accent), var(--azam-accent)) left bottom / 18px 1.5px no-repeat,
-    linear-gradient(var(--azam-accent), var(--azam-accent)) left bottom / 1.5px 18px no-repeat,
-    linear-gradient(var(--azam-accent), var(--azam-accent)) right bottom / 18px 1.5px no-repeat,
-    linear-gradient(var(--azam-accent), var(--azam-accent)) right bottom / 1.5px 18px no-repeat;
+    linear-gradient(var(--azam-accent), var(--azam-accent)) left top / 20px 2px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) left top / 2px 20px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) right top / 20px 2px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) right top / 2px 20px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) left bottom / 20px 2px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) left bottom / 2px 20px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) right bottom / 20px 2px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) right bottom / 2px 20px no-repeat;
+}
+
+html[data-azam-skin][data-azam-login-layout="classic"] body.azam-login-active .azam-login-frame {
+  max-width: 424px;
+  padding: 12px;
+}
+
+html[data-azam-skin][data-azam-login-layout="split-hero"] body.azam-login-active .azam-login-frame {
+  max-width: 960px;
+  padding: 16px;
 }
 
 html[data-azam-skin] body.azam-login-active .login-card {
+  width: 100%;
+  max-width: none;
   border-radius: 12px;
   border: 1px solid var(--azam-border-strong);
-  padding: 28px 26px 26px;
+  padding: 34px 34px 32px;
   background:
-    linear-gradient(90deg, transparent, var(--azam-accent), transparent) top / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent, var(--azam-accent), transparent) top / 100% 1.5px no-repeat,
     var(--lg-card);
+  clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+}
+
+html[data-azam-skin][data-azam-login-layout="classic"] body.azam-login-active .login-card {
+  padding: 28px 26px 26px;
   clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+}
+
+html[data-azam-skin][data-azam-login-layout="wide-centered"] body.azam-login-active .brand-text {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+html[data-azam-skin][data-azam-login-layout="wide-centered"] body.azam-login-active .login-header {
+  font-size: 15px;
+  max-width: 440px;
+}
+
+html[data-azam-skin] body.azam-login-active .field input,
+html[data-azam-skin] body.azam-login-active .btn {
+  min-height: 48px;
+}
+
+/* Split Hero Command Deck (Option B) */
+html[data-azam-skin] body.azam-login-active .azam-login-deck {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  min-height: 520px;
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--azam-border-strong);
+  background:
+    linear-gradient(90deg, transparent, var(--azam-accent), transparent) top / 100% 1.5px no-repeat,
+    var(--lg-card);
+  clip-path: polygon(20px 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%, 0 20px);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.70);
+}
+
+html[data-azam-skin] body.azam-login-active .azam-login-hero {
+  position: relative;
+  padding: 36px 34px 30px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background:
+    radial-gradient(360px 280px at 50% 42%, rgba(var(--azam-accent-rgb), 0.16), transparent 72%),
+    linear-gradient(rgba(var(--azam-accent-rgb), 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--azam-accent-rgb), 0.05) 1px, transparent 1px),
+    var(--azam-bg-deep);
+  background-size: auto, 32px 32px, 32px 32px, auto;
+  border-right: 1px solid var(--azam-border);
+}
+
+.azam-lh-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.azam-lh-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--azam-accent, var(--lg-accent));
+}
+
+.azam-lh-ver {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--azam-accent-rgb), 0.35);
+  background: rgba(var(--azam-accent-rgb), 0.12);
+  color: var(--azam-text, var(--lg-text));
+}
+
+.azam-lh-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  margin: 14px 0;
+}
+
+html[data-azam-skin] body.azam-login-active .azam-login-deck .brand-text {
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+}
+
+html[data-azam-skin] body.azam-login-active .azam-login-deck .brand-text::after {
+  width: 54px;
+  height: 3px;
+}
+
+html[data-azam-skin] body.azam-login-active .azam-login-deck .login-header {
+  margin: 4px 0 0;
+  font-size: 15.5px;
+  max-width: 340px;
+  color: var(--azam-text-dim);
+}
+
+.azam-lh-ver-src {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.azam-lh-specs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--azam-border, var(--lg-border));
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.azam-lh-spec {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--azam-border, var(--lg-border));
+}
+
+.azam-lh-spec span {
+  display: block;
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--azam-text-dim, var(--lg-text-dim));
+}
+
+.azam-lh-spec strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--azam-text, var(--lg-text));
+}
+
+html[data-azam-skin] body.azam-login-active .azam-login-pane {
+  padding: 46px 40px 36px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.azam-lp-title {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--azam-text, var(--lg-text));
+}
+
+html[data-azam-skin] body.azam-login-active .azam-login-pane .default-account {
+  margin: 0 0 24px;
+  font-size: 13px;
+}
+
+html[data-azam-skin] body.azam-login-active .azam-login-pane .login-card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  clip-path: none;
+}
+
+@media (max-width: 860px) {
+  html[data-azam-skin] body.azam-login-active .azam-login-deck {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+  html[data-azam-skin] body.azam-login-active .azam-login-hero {
+    border-right: 0;
+    border-bottom: 1px solid var(--azam-border);
+    padding: 24px 20px 20px;
+  }
+  html[data-azam-skin][data-azam-login-layout="split-hero"] .azam-brand-halo {
+    width: 116px;
+    height: 116px;
+  }
+  html[data-azam-skin] body.azam-login-active .azam-login-deck .brand-text {
+    font-size: 26px;
+  }
+  html[data-azam-skin] body.azam-login-active .azam-login-pane {
+    padding: 26px 22px 24px;
+  }
+}
+
+/* System -> Themes: Admin-only Login Screen Layout wireframe picker (works across Studio + Built-in themes) */
+.azam-login-picker {
+  margin-top: 16px;
+  padding: 18px 20px;
+  border-radius: 12px;
+  border: 1px solid var(--azam-border-strong, var(--pnq-border, rgba(148, 163, 184, 0.34)));
+  background:
+    linear-gradient(90deg, transparent, var(--azam-accent, var(--pnq-accent, #38bdf8)), transparent) top / 100% 1px no-repeat,
+    var(--azam-surface, var(--pnq-surface, #15151a));
+  color: var(--azam-text, var(--pnq-text, #f4f4f6));
+}
+
+.azam-lp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.azam-lp-heading {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.azam-lp-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--azam-text-dim, var(--pnq-text-muted, #9ca3af));
+}
+
+.azam-lp-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.azam-lp-pill {
+  font: 600 10.5px ui-monospace, SFMono-Regular, Consolas, monospace;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--azam-accent-rgb, 56, 189, 248), 0.38);
+  background: rgba(var(--azam-accent-rgb, 56, 189, 248), 0.12);
+  color: var(--azam-text, var(--pnq-text, #f4f4f6));
+}
+
+.azam-lp-preview {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--azam-accent, var(--pnq-accent, #38bdf8));
+  border: 1px solid rgba(var(--azam-accent-rgb, 56, 189, 248), 0.38);
+  background: rgba(var(--azam-accent-rgb, 56, 189, 248), 0.08);
+}
+
+.azam-lp-preview:hover,
+.azam-lp-preview:focus-visible {
+  outline: 2px solid var(--azam-accent, var(--pnq-accent, #38bdf8));
+  outline-offset: 1px;
+}
+
+.azam-lp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 12px;
+}
+
+.azam-lp-opt {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  padding: 12px 13px;
+  text-align: left;
+  font: inherit;
+  border-radius: 10px;
+  cursor: pointer;
+  color: var(--azam-text, var(--pnq-text, #f4f4f6));
+  background: var(--azam-bg-deep, var(--pnq-bg, #101116));
+  border: 1px solid var(--azam-border, var(--pnq-border, rgba(148, 163, 184, 0.25)));
+}
+
+.azam-lp-opt:hover {
+  border-color: var(--azam-accent, var(--pnq-accent, #38bdf8));
+}
+
+.azam-lp-opt:focus-visible {
+  outline: 2px solid var(--azam-accent, var(--pnq-accent, #38bdf8));
+  outline-offset: 2px;
+}
+
+.azam-lp-opt.is-active {
+  border-color: var(--azam-accent, var(--pnq-accent, #38bdf8));
+  background: color-mix(in srgb, var(--azam-accent, var(--pnq-accent, #38bdf8)) 12%, var(--azam-bg-deep, var(--pnq-bg, #101116)));
+  box-shadow: 0 0 0 1px var(--azam-accent, var(--pnq-accent, #38bdf8));
+}
+
+.azam-lp-thumb {
+  width: 92px;
+  height: 58px;
+  flex: 0 0 92px;
+  padding: 6px;
+  border-radius: 7px;
+  border: 1px solid var(--azam-border-strong, var(--pnq-border, rgba(148, 163, 184, 0.3)));
+  background:
+    linear-gradient(rgba(var(--azam-accent-rgb, 56, 189, 248), 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--azam-accent-rgb, 56, 189, 248), 0.08) 1px, transparent 1px),
+    var(--azam-bg-deep, #07090d);
+  background-size: 12px 12px;
+}
+
+.azam-wf-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid var(--azam-accent, var(--pnq-accent, #38bdf8));
+}
+
+.azam-wf-l {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: rgba(var(--azam-accent-rgb, 56, 189, 248), 0.14);
+  border-right: 1px solid rgba(var(--azam-accent-rgb, 56, 189, 248), 0.35);
+}
+
+.azam-wf-r {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 5px;
+  background: var(--azam-surface, #14171f);
+}
+
+.azam-wf-cent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 3px;
+}
+
+.azam-wf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+  padding: 3px 4px;
+  border-radius: 3px;
+  background: var(--azam-surface, #14171f);
+  border: 1px solid var(--azam-border-strong, rgba(148, 163, 184, 0.45));
+}
+
+.azam-wf-card--w { width: 54px; }
+.azam-wf-card--c { width: 38px; }
+
+.azam-wf-dot {
+  display: block;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid var(--azam-accent, var(--pnq-accent, #38bdf8));
+  background: rgba(var(--azam-accent-rgb, 56, 189, 248), 0.22);
+}
+
+.azam-wf-dot--m { width: 10px; height: 10px; }
+.azam-wf-dot--s { width: 8px; height: 8px; }
+
+.azam-wf-line {
+  display: block;
+  width: 20px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--azam-text-dim, rgba(148, 163, 184, 0.65));
+}
+
+.azam-wf-inp {
+  display: block;
+  height: 5px;
+  border-radius: 2px;
+  background: rgba(148, 163, 184, 0.26);
+}
+
+.azam-wf-btn {
+  display: block;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--azam-accent, var(--pnq-accent, #38bdf8));
+}
+
+.azam-lp-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.azam-lp-mrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.azam-lp-name {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.azam-lp-tag {
+  font: 700 9px ui-monospace, SFMono-Regular, Consolas, monospace;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(var(--azam-accent-rgb, 56, 189, 248), 0.20);
+  color: var(--azam-accent, var(--pnq-accent, #38bdf8));
+}
+
+.azam-lp-tag[hidden] { display: none; }
+
+.azam-lp-desc {
+  font-size: 11.2px;
+  line-height: 1.35;
+  color: var(--azam-text-dim, var(--pnq-text-muted, #9ca3af));
+}
+
+.azam-lp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--azam-border, var(--pnq-border, rgba(148, 163, 184, 0.22)));
+  font-size: 11.5px;
+}
+
+.azam-lp-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.azam-lp-status {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10.5px;
+  color: var(--azam-text-dim, var(--pnq-text-muted, #9ca3af));
 }
 
 html[data-azam-skin] body.azam-login-active :is(.version-line, .footnote) {

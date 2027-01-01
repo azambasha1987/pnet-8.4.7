@@ -57,6 +57,11 @@
     if (!body || body.classList.contains('azam-login-active') || body.classList.contains('azam-default-login')) return;
     body.classList.add('azam-default-login');
 
+    // Share layout mounting (wide-centered / split-hero / classic) with AzamSkins when available
+    if (root.AzamSkins && typeof root.AzamSkins.mountLoginLayout === 'function') {
+      root.AzamSkins.mountLoginLayout();
+    }
+
     // Static circular framed portrait badge (never wraps if .azam-brand-halo already present)
     var logo = document.getElementById('brand-logo');
     if (logo && logo.parentElement && !logo.closest('.azam-brand-halo, .azam-default-brand-frame')) {

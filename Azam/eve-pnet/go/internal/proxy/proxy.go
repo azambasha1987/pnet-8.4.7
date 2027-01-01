@@ -30,9 +30,11 @@ import (
 const LoaderTag = `<script type="module" src="/ext/loader.js?v=evepnet201"></script>`
 
 var (
-	studioSkinMetaRe = regexp.MustCompile(`(?is)<meta\s+name=["']azam-default-skin["'][^>]*>\s*`)
-	headOpenRe       = regexp.MustCompile(`(?is)<head\b[^>]*>`)
-	validStudioSkins = map[string]bool{
+	studioSkinMetaRe  = regexp.MustCompile(`(?is)<meta\s+name=["']azam-default-skin["'][^>]*>\s*`)
+	loginLayoutMetaRe = regexp.MustCompile(`(?is)<meta\s+name=["']azam-login-layout["'][^>]*>\s*`)
+	loginHaloMetaRe   = regexp.MustCompile(`(?is)<meta\s+name=["']azam-login-halo["'][^>]*>\s*`)
+	headOpenRe        = regexp.MustCompile(`(?is)<head\b[^>]*>`)
+	validStudioSkins  = map[string]bool{
 		"obsidian-linear": true,
 		"cobalt-synth":    true,
 		"oled-steel":      true,
@@ -41,16 +43,60 @@ var (
 		"amber-forge":     true,
 		"acid-matrix":     true,
 	}
+	validLoginLayouts = map[string]bool{
+		"wide-centered": true,
+		"split-hero":    true,
+		"classic":       true,
+	}
+	validLoginHalos = map[string]bool{
+		"static": true,
+		"spin":   true,
+	}
+)
+
+const (
+	DefaultLoginLayout = "wide-centered"
+	DefaultLoginHalo   = "static"
 )
 
 type studioSkinState struct {
-	explicit bool
-	skin     string
+	explicit    bool
+	skin        string
+	loginLayout string
+	loginHalo   string
 }
 
 // ValidStudioSkin returns true if s is one of the supported Azam Studio skin IDs.
 func ValidStudioSkin(s string) bool {
 	return validStudioSkins[s]
+}
+
+// ValidLoginLayout returns true if s is one of the supported /login/ layout IDs.
+func ValidLoginLayout(s string) bool {
+	return validLoginLayouts[s]
+}
+
+// ValidLoginHalo returns true if s is one of the supported /login/ portrait halo modes.
+func ValidLoginHalo(s string) bool {
+	return validLoginHalos[s]
+}
+
+// NormalizeLoginLayout returns s when valid, else DefaultLoginLayout ("wide-centered").
+func NormalizeLoginLayout(s string) string {
+	s = strings.TrimSpace(s)
+	if validLoginLayouts[s] {
+		return s
+	}
+	return DefaultLoginLayout
+}
+
+// NormalizeLoginHalo returns s when valid, else DefaultLoginHalo ("static").
+func NormalizeLoginHalo(s string) string {
+	s = strings.TrimSpace(s)
+	if validLoginHalos[s] {
+		return s
+	}
+	return DefaultLoginHalo
 }
 
 var copyBufPool = sync.Pool{
@@ -155,26 +201,43 @@ type mcpConfigError struct{ msg string }
 
 func (e *mcpConfigError) Error() string { return e.msg }
 
-// SetStudioSkin updates the in-memory server-authoritative Azam Studio skin injected into HTML <head>.
+// SetStudioSkin updates the in-memory server-authoritative Azam Studio skin while preserving login layout/halo.
 func (h *Handler) SetStudioSkin(explicit bool, skin string) {
+	_, _, layout, halo := h.StudioPrefs()
+	h.SetStudioPrefs(explicit, skin, layout, halo)
+}
+
+// SetStudioPrefs updates the in-memory server-authoritative Studio skin and /login/ layout/halo prefs.
+func (h *Handler) SetStudioPrefs(explicit bool, skin, loginLayout, loginHalo string) {
 	s := strings.TrimSpace(skin)
 	if !ValidStudioSkin(s) {
 		s = ""
 	}
-	h.studioSkin.Store(studioSkinState{explicit: explicit, skin: s})
+	h.studioSkin.Store(studioSkinState{
+		explicit:    explicit,
+		skin:        s,
+		loginLayout: NormalizeLoginLayout(loginLayout),
+		loginHalo:   NormalizeLoginHalo(loginHalo),
+	})
 }
 
 // StudioSkin returns the current server-authoritative studio skin state.
 func (h *Handler) StudioSkin() (bool, string) {
+	explicit, skin, _, _ := h.StudioPrefs()
+	return explicit, skin
+}
+
+// StudioPrefs returns the current server-authoritative studio skin and /login/ layout/halo preferences.
+func (h *Handler) StudioPrefs() (bool, string, string, string) {
 	v := h.studioSkin.Load()
 	if v == nil {
-		return false, ""
+		return false, "", DefaultLoginLayout, DefaultLoginHalo
 	}
 	st, ok := v.(studioSkinState)
 	if !ok {
-		return false, ""
+		return false, "", DefaultLoginLayout, DefaultLoginHalo
 	}
-	return st.explicit, st.skin
+	return st.explicit, st.skin, NormalizeLoginLayout(st.loginLayout), NormalizeLoginHalo(st.loginHalo)
 }
 
 const labsRoot = "/opt/unetlab/labs"
@@ -1073,8 +1136,11 @@ func (h *Handler) modifyResponse(resp *http.Response) error {
 			modified = InjectLoaderIntoHTML(modified)
 		}
 		if injSkin {
-			explicit, skin := h.StudioSkin()
+			explicit, skin, loginLayout, loginHalo := h.StudioPrefs()
 			modified = InjectStudioSkinMeta(modified, explicit, skin)
+			if reqPath == "/login" || strings.HasPrefix(reqPath, "/login/") {
+				modified = InjectLoginPrefsMeta(modified, loginLayout, loginHalo)
+			}
 		}
 		resp.Body = io.NopCloser(bytes.NewReader(modified))
 		resp.ContentLength = int64(len(modified))
@@ -1168,6 +1234,39 @@ func InjectStudioSkinMeta(html []byte, explicit bool, skin string) []byte {
 	out = append(out, html[:openLoc[1]]...)
 	out = append(out, tag...)
 	out = append(out, html[openLoc[1]:]...)
+	return out
+}
+
+func injectHeadMeta(html []byte, re *regexp.Regexp, name, val string) []byte {
+	lower := bytes.ToLower(html)
+	openLoc := headOpenRe.FindIndex(html)
+	closeIdx := bytes.Index(lower, []byte("</head>"))
+	if openLoc == nil || closeIdx < openLoc[1] {
+		return html
+	}
+	headInner := html[openLoc[1]:closeIdx]
+	meta := []byte(`<meta name="` + name + `" content="` + val + `">`)
+	if re.Match(headInner) {
+		replaced := re.ReplaceAll(headInner, append(meta, '\n'))
+		out := make([]byte, 0, len(html)+len(meta))
+		out = append(out, html[:openLoc[1]]...)
+		out = append(out, replaced...)
+		out = append(out, html[closeIdx:]...)
+		return out
+	}
+	tag := append(append([]byte("\n\t"), meta...), '\n')
+	out := make([]byte, 0, len(html)+len(tag))
+	out = append(out, html[:openLoc[1]]...)
+	out = append(out, tag...)
+	out = append(out, html[openLoc[1]:]...)
+	return out
+}
+
+// InjectLoginPrefsMeta injects or replaces <meta name="azam-login-layout"> and <meta name="azam-login-halo">
+// strictly inside <head>...</head> on /login/ responses (zero FOUC, never touches <body>).
+func InjectLoginPrefsMeta(html []byte, layout, halo string) []byte {
+	out := injectHeadMeta(html, loginLayoutMetaRe, "azam-login-layout", NormalizeLoginLayout(layout))
+	out = injectHeadMeta(out, loginHaloMetaRe, "azam-login-halo", NormalizeLoginHalo(halo))
 	return out
 }
 
