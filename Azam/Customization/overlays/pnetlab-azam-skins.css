@@ -2,7 +2,7 @@
    Azam/Customization — 7 Distinct Eye-Friendly Dark Studio Skins
    Architecture: Option B (Animated Login Halo + Static High-Speed Workspace)
    - Strict isolation: all skin overrides live under html[data-azam-skin="..."].
-     When any of PNetLab's 7 distinct built-in themes is active, data-azam-skin is unset
+     When any of PNetLab's 10 visible built-in themes is active, data-azam-skin is unset
      and built-in profiles apply cleanly via pnetlab-default-themes.css.
    - Zero backdrop-filter: blur anywhere (0 offscreen blur RAM overhead).
    - Animations exist ONLY on /login/ (body.azam-login-active), using pure
@@ -516,11 +516,8 @@ html[data-azam-skin] :is(.modal, .dialog, .ep-modal) {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 20px 48px rgba(0, 0, 0, 0.62);
 }
 
-html[data-azam-skin] .status-ok,
 html[data-azam-skin] .badge-ok { color: var(--azam-ok); }
-html[data-azam-skin] .status-warn,
 html[data-azam-skin] .badge-warn { color: var(--azam-warn); }
-html[data-azam-skin] .status-err,
 html[data-azam-skin] .badge-err { color: var(--azam-err); }
 
 html[data-azam-skin],
@@ -1168,7 +1165,7 @@ html[data-azam-skin] #ep-split-toolbar button.is-active:hover {
 }
 
 /* ----------------------------------------------------------------------------
-   8. Zero-Blur Studio Engine & Static Workspace Polish (0px Blur, 0 Idle Anim)
+   7. Zero-Blur Studio Engine & Static Workspace Polish (0px Blur, 0 Idle Anim)
    ---------------------------------------------------------------------------- */
 
 /* Kill every backdrop-filter blur in stock pnetlab-enhance-v2.css & extensions */
@@ -1356,7 +1353,7 @@ html[data-azam-skin] .pnq-labs__inspector:has(#azam-quick-preview) .pnq-labs__fo
 }
 
 /* ----------------------------------------------------------------------------
-   7. Accessibility & Motion Safety
+   8. Accessibility & Motion Safety
    ---------------------------------------------------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {

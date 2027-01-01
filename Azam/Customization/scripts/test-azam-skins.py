@@ -418,14 +418,15 @@ def run_live(base_url, user, pw, out_dir):
             assert stock_login["skinAttr"] is None and not stock_login["halo"] and stock_login["logoVisible"], f"Stock login contaminated: {stock_login}"
             drv.shot(out_dir, "01_stock_login_untouched.png")
 
-            # 3. Verify System -> Themes mounts 8 stock + 8 Studio cards cleanly
+            # 3. Verify System -> Themes mounts 11 stock DOM options (10 visible + hidden mint-teal) + 7 Studio cards cleanly
             drv.nav(f"{base}/main/#/system", wait=2.2)
             sys_info = drv.eval("""
                 const opts = document.querySelectorAll('.theme-card .theme-option[data-theme-profile]');
+                const visOpts = [...opts].filter(el => getComputedStyle(el).display !== 'none');
                 const studio = document.querySelectorAll('.theme-card .theme-option[data-azam-skin-option]');
-                return { stockCount: opts.length, studioCount: studio.length };
+                return { stockDomCount: opts.length, stockVisibleCount: visOpts.length, studioCount: studio.length };
             """)
-            assert sys_info["stockCount"] == 8 and sys_info["studioCount"] == 8, f"Unexpected theme card counts: {sys_info}"
+            assert sys_info["stockDomCount"] == 11 and sys_info["stockVisibleCount"] == 10 and sys_info["studioCount"] == 7, f"Unexpected theme card counts: {sys_info}"
             drv.shot(out_dir, "02_system_themes_stock_with_studio_cards.png")
 
             # Create & open temporary 3-node lab cleanly for this browser session
@@ -514,7 +515,7 @@ def run_live(base_url, user, pw, out_dir):
                 assert login_check["ringAnim"] == expected_anim, f"Login halo animation mismatch on {skin_id}: {login_check}"
                 drv.shot(out_dir, f"04_login_{skin_id}.png")
 
-                # Verify /lab/topology canvas for all 8 Studio skins (Option B static check)
+                # Verify /lab/topology canvas for all 7 Studio skins (Option B static check)
                 drv.nav(f"{base}/lab/topology", wait=2.4)
                 topo_check = drv.eval("""
                     const flow = document.querySelector('.pnq-canvas-flow');
@@ -535,8 +536,8 @@ def run_live(base_url, user, pw, out_dir):
                 assert topo_check["nodeAnim"] in ("", "none", None), f"Node animation violation: {topo_check}"
                 drv.shot(out_dir, f"05_topology_{skin_id}.png")
 
-            # Verify /console/console.html with crimson-ops & oceanic-jade
-            for check_skin in ("crimson-ops", "oceanic-jade"):
+            # Verify /console/console.html with crimson-ops & acid-matrix
+            for check_skin in ("crimson-ops", "acid-matrix"):
                 drv.nav(f"{base}/main/#/system", wait=1.4)
                 drv.eval(f"document.querySelector('[data-azam-skin-option=\"{check_skin}\"]').click();")
                 drv.nav(f"{base}/console/console.html", wait=1.6)
@@ -565,8 +566,16 @@ def run_live(base_url, user, pw, out_dir):
             try:
                 drv.nav(f"{base}/main/", wait=0.8)
                 drv.eval(f"""
-                    await fetch('/api/labs/session/factory/destroy', {{ method: 'POST', credentials: 'same-origin' }}).catch(() => ({{}}));
-                    await fetch('/api/labs/session/factory/close', {{ method: 'POST', credentials: 'same-origin' }}).catch(() => ({{}}));
+                    const sr = await fetch('/status/api.php?action=sessions', {{ credentials: 'same-origin' }}).then(r => r.json()).catch(() => ({{}}));
+                    for (const it of (sr.data || [])) {{
+                        if (String(it.path || '').includes('_AZAM_SKINS_VERIFY')) {{
+                            await fetch('/api/labs/session/factory/destroy', {{
+                                method: 'POST', credentials: 'same-origin',
+                                headers: {{ 'Content-Type': 'application/json' }},
+                                body: JSON.stringify({{ lab_session: Number(it.session) }})
+                            }}).catch(() => ({{}}));
+                        }}
+                    }}
                     await fetch('/api/labs', {{
                         method: 'DELETE', credentials: 'same-origin',
                         headers: {{ 'Content-Type': 'application/json' }},

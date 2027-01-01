@@ -1,5 +1,5 @@
 /* ============================================================================
-   Azam/Customization — Built-in Default Themes (7 Distinct Profiles) & /login/ Polish
+   Azam/Customization — Built-in Default Themes (10 Visible Profiles) & /login/ Polish
    Strictly scoped to html:not([data-azam-skin]) so all 7 dark Azam Studio Skins
    remain 100% untouched. Zero edits to upstream login.css / dashboard.css.
    Zero backdrop-filter: blur, zero workspace animations, CSP-safe.
@@ -331,19 +331,13 @@ html:not([data-azam-skin])[data-theme-profile="mint-teal"] {
   --lg-border-str: rgba(198, 208, 245, 0.34);
 }
 
-/* DEF-L7: Strip heavy blur(18px/22px) on macos-26-dark for crisp static surface */
+/* DEF-L7: Strip blur & tune surfaces on macos-26-dark (topbar/sidebar blur killed globally above) */
 html:not([data-azam-skin])[data-theme-profile="macos-26-dark"] {
   --lg-card: #1e1f25;
   --lg-field: #2d2e36;
   --lg-card-backdrop: none;
   --pnq-primary: #1f2026;
   --pnq-primary-gradient: #1f2026;
-}
-
-html:not([data-azam-skin])[data-theme-profile^="macos-26-"] .topbar,
-html:not([data-azam-skin])[data-theme-profile^="macos-26-"] .sidebar {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 /* ----------------------------------------------------------------------------

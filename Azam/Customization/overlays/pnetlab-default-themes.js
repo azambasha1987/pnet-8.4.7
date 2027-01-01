@@ -1,8 +1,8 @@
 /* ============================================================================
    Azam/Customization — Default Themes /login/ UX Enhancer
    Runs ONLY on /login/ when NO Azam Studio Skin (data-azam-skin) is active.
-   Adds: static circular portrait badge, password eye toggle, segmented
-   Default | HTML5 console control synced to #console-pref.
+   Adds: static circular portrait badge and segmented Default | HTML5 console
+   control synced to #console-pref (native 8.4.7 provides the password eye toggle).
    Zero animations, zero aurora mesh, zero double-wrapping.
    ============================================================================ */
 (function (root) {

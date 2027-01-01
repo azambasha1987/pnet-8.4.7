@@ -385,7 +385,7 @@
 
   // --------------------------------------------------------------------------
   // System -> Themes Integration (/main/#/system)
-  // Appends S1–S5 cards into .theme-options; selecting stock clears Studio skin.
+  // Appends the 7 Studio skin cards into .theme-options; selecting stock clears Studio skin.
   // --------------------------------------------------------------------------
   function syncThemeCards() {
     var container = document.querySelector('.theme-card .theme-options');
@@ -663,7 +663,7 @@
     if (!viewEl.dataset.azamClickHooked) {
       viewEl.dataset.azamClickHooked = '1';
       viewEl.addEventListener('click', function (ev) {
-        var tr = ev.target && ev.target.closest ? ev.target.closest('tr.pnq-labs__lab-row, [data-lab-path]') : null;
+        var tr = ev.target && ev.target.closest ? ev.target.closest('[data-lab-path]') : null;
         if (!tr) return;
         var p = tr.getAttribute('data-lab-path') || '';
         var nmEl = tr.querySelector('strong, .pnq-labs__lab-name, td:nth-child(2)');
