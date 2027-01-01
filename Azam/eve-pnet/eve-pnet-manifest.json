@@ -86,7 +86,7 @@
                    "ui/main-ext/tokens-v2.js":  "1ed76da54206078bc0284c2cd6b26f01f3dbc4d9f87f52e6e57aacd47257c4ff",
                    "ui/main-ext/users-console-policy.js":  "62a424ce3e66279993c07950c6f33d7472831eca3e82b890b018f74551703098",
                    "ui/sdk/ansible-pnetlab-core.zip":  "b7d18958af8bb586dd0fa3ceac6e35bd9fffc07ddb2b1d988d097cdb26d6d309",
-                   "ui/sdk/ci-templates.zip":  "c9daa41f844d17d13ddc4f0e91aeacea0ccf808a37800c6139cae8f3ef792dbb",
+                   "ui/sdk/ci-templates.zip":  "bac96c817ea292ebe0515c896f73d384e93093df347b566682109b2915ca68ee",
                    "ui/sdk/gitleaks-pnetlab.toml":  "7c29ece1183b7a029c29216bdfbf5d34ffe616a9af1471bd59b2314d29e05121",
                    "ui/sdk/index.html":  "d4055242b457ae935078e7d29213dff0372afc70ec315db961f564c2d717d492",
                    "ui/sdk/pnetlab-py.zip":  "9af5ec29455cb64cbc04a2549f576954bd72533f296be1440f61e470e9a775b2",
