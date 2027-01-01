@@ -1,0 +1,33 @@
+# Turnkey GitLab CI/CD template for PNetLab Unified REST API v2
+stages:
+  - lint
+  - validate
+  - cleanup
+
+variables:
+  LAB_SPEC: "topology.pnet.yml"
+
+secret-scan:
+  stage: lint
+  script:
+    - 'command -v gitleaks >/dev/null 2>&1 && gitleaks detect --config gitleaks-pnetlab.toml --no-git || echo "gitleaks skipped"'
+
+pnetlab-validate:
+  stage: validate
+  script:
+    - pnetctl --url "$PNETLAB_URL" --token "$PNETLAB_TOKEN" lab size "$LAB_SPEC"
+    - pnetctl --url "$PNETLAB_URL" --token "$PNETLAB_TOKEN" validate --spec "$LAB_SPEC" --junit junit-pnetlab.xml
+  artifacts:
+    when: always
+    reports:
+      junit: junit-pnetlab.xml
+    paths:
+      - junit-pnetlab.xml
+      - "*.pcap"
+      - "console_*.log"
+
+pnetlab-teardown:
+  stage: cleanup
+  when: always
+  script:
+    - curl -sk -X DELETE -H "Authorization: Bearer $PNETLAB_TOKEN" "$PNETLAB_URL/api/v2/sessions/${CI_PIPELINE_ID}/layer3_addresses" || true

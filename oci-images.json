@@ -1,0 +1,14 @@
+{
+  "oci": {
+    "pnet-capture-web:1.0": {
+      "image_id": "sha256:3afe78da2eaa6cb45e52740f827ce9ddc13394e1ed8e5ee182e86039b59c4f8b",
+      "ref": "docker.io/rspnet/pnet-capture-web",
+      "registry_digest": "sha256:2e1eba2a940868a063175a8fa6053a4117a05ba67a6a131ed26690193b8f087b"
+    },
+    "pnet-wifi-spike:1.0": {
+      "image_id": "sha256:fba55307f4adbd62bafc55978a7c0bc3d31022674a104550df70b37587ed4ef6",
+      "ref": "docker.io/rspnet/pnet-wifi-spike",
+      "registry_digest": "sha256:8cd03e37ca3b2b6fbe9c0f871ee38826ca3c97d2443b5a2939b2b3d8c57f8657"
+    }
+  }
+}

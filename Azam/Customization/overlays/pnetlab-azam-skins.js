@@ -1,0 +1,798 @@
+/* ============================================================================
+   Azam/Customization — Unified Studio Skin Engine (pnetlab-azam-skins.js)
+   Option B: Animated Login Halo + Static High-Speed Workspace
+   CSP-safe: plain vanilla JS, zero eval/inline handlers, zero polling timers.
+   ============================================================================ */
+(function (root) {
+  'use strict';
+
+  var STORAGE_KEY = 'pnq.azam.skin';
+  var SERVER_SYNC_KEY = 'pnq.azam.skin.server';
+  var DEFAULT_EVENT = 'azam:skin-change';
+
+  var SKINS = [
+    {
+      id: 'obsidian-linear',
+      label: 'Obsidian Linear',
+      bgDeep: '#0c0c0f',
+      chips: ['#0c0c0f', '#202028', '#38bdf8', '#818cf8', '#34d399'],
+      description: 'Neutral matte graphite with electric cyan accents and 0px blur. Best contrast for every topology color.'
+    },
+    {
+      id: 'cobalt-synth',
+      label: 'Royal Cobalt Blue',
+      bgDeep: '#061533',
+      chips: ['#061533', '#153370', '#2563eb', '#60a5fa', '#f59e0b'],
+      description: 'Unmistakable deep sapphire-blue NOC console with electric cobalt buttons and warm amber highlights.'
+    },
+    {
+      id: 'titanium-oled',
+      label: 'Titanium OLED',
+      bgDeep: '#000000',
+      chips: ['#000000', '#14161a', '#f3f4f6', '#9ca3af', '#10b981'],
+      description: 'True #000000 OLED monochrome black with brushed steel controls and emerald health.'
+    },
+    {
+      id: 'violet-cyber',
+      label: 'Violet Cyber Horizon',
+      bgDeep: '#070514',
+      chips: ['#070514', '#1f183d', '#7e22ce', '#c084fc', '#22d3ee'],
+      description: 'Cosmic midnight purple with royal iris buttons and crisp cyan telemetry accents.'
+    },
+    {
+      id: 'crimson-ops',
+      label: 'Crimson Telemetry',
+      bgDeep: '#0a0608',
+      chips: ['#0a0608', '#23141c', '#be123c', '#fb7185', '#f59e0b'],
+      description: 'Deep obsidian-rose studio with ruby AA/AAA buttons, coral highlights, and warm amber sparks.'
+    },
+    {
+      id: 'amber-forge',
+      label: 'Sunset Amber Forge',
+      bgDeep: '#0d0a07',
+      chips: ['#0d0a07', '#281e14', '#f59e0b', '#fbbf24', '#38bdf8'],
+      description: 'Warm espresso gold for late-night sessions with molten amber buttons and obsidian ink.'
+    },
+    {
+      id: 'acid-matrix',
+      label: 'Tactical Lime NOC',
+      bgDeep: '#070c04',
+      chips: ['#070c04', '#1b2c11', '#a3e635', '#bef264', '#facc15'],
+      description: 'Olive-obsidian night-vision radar NOC cockpit with vivid lime and warm yellow accents.'
+    }
+  ];
+
+  var SKIN_MAP = {};
+  for (var i = 0; i < SKINS.length; i++) {
+    SKIN_MAP[SKINS[i].id] = SKINS[i];
+  }
+
+  function isValidSkin(id) {
+    return typeof id === 'string' && Object.prototype.hasOwnProperty.call(SKIN_MAP, id);
+  }
+
+  function readMetaDefault() {
+    try {
+      var m = document.querySelector('meta[name="azam-default-skin"]');
+      var v = m ? (m.getAttribute('content') || '').trim() : '';
+      return isValidSkin(v) ? v : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function getActiveSkin() {
+    var serverDefault = readMetaDefault();
+    var stored = null;
+    var lastServer = null;
+    try {
+      stored = root.localStorage.getItem(STORAGE_KEY);
+      lastServer = root.localStorage.getItem(SERVER_SYNC_KEY);
+    } catch (e) {
+      stored = null;
+      lastServer = null;
+    }
+    // If the server-authoritative default changed (or is set for a fresh browser), adopt it.
+    // On first visit after upgrading with no server skin set (""), preserve any existing local pick.
+    if (lastServer !== serverDefault) {
+      try {
+        root.localStorage.setItem(SERVER_SYNC_KEY, serverDefault);
+        if (stored !== null && (lastServer !== null || serverDefault !== '')) {
+          root.localStorage.removeItem(STORAGE_KEY);
+          stored = null;
+        }
+      } catch (e) {}
+      if (lastServer !== null || serverDefault !== '') {
+        return serverDefault;
+      }
+    }
+    if (stored === 'none' || stored === '') return '';
+    if (isValidSkin(stored)) return stored;
+    return serverDefault;
+  }
+
+  function applySkinToRoot(skinId) {
+    var docEl = document.documentElement;
+    if (!docEl) return '';
+    if (isValidSkin(skinId)) {
+      docEl.setAttribute('data-azam-skin', skinId);
+      docEl.style.background = SKIN_MAP[skinId].bgDeep;
+      docEl.style.setProperty('--pnq-boot-bg', SKIN_MAP[skinId].bgDeep);
+      var flow = document.querySelector('.pnq-canvas-flow');
+      if (flow) flow.setAttribute('data-azam-skin', skinId);
+      return skinId;
+    }
+    docEl.removeAttribute('data-azam-skin');
+    docEl.style.removeProperty('background');
+    docEl.style.removeProperty('--pnq-boot-bg');
+    var flowEl = document.querySelector('.pnq-canvas-flow');
+    if (flowEl) flowEl.removeAttribute('data-azam-skin');
+    // Let PNetLab restore its own theme background cleanly
+    if (root.PnqBootBg && root.PnqBootBg.profile && root.PnqBootBg.page) {
+      try {
+        var prof = root.PnqBootBg.profile();
+        var isCanvas = !!document.querySelector('.pnq-canvas-flow, #loading-lab');
+        var bg = isCanvas && root.PnqBootBg.canvas
+          ? root.PnqBootBg.canvas(prof, root.PnqBootBg.mode ? root.PnqBootBg.mode() : 'dark')
+          : root.PnqBootBg.page(prof);
+        docEl.style.background = bg;
+        docEl.style.setProperty('--pnq-boot-bg', bg);
+      } catch (e) {}
+    }
+    return '';
+  }
+
+  var persistSeq = 0;
+  function persistServerSkin(next, onSuccess, onError) {
+    if (typeof root.fetch !== 'function') return Promise.resolve(false);
+    var mySeq = ++persistSeq;
+    return root.fetch('/api/ext/studio-skin', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ skin: next || 'none' })
+    }).then(function (resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      // Ignore stale out-of-order responses when the user rapidly switches skins.
+      if (mySeq !== persistSeq) return false;
+      try { root.localStorage.setItem(SERVER_SYNC_KEY, next); } catch (e) {}
+      // Keep live <meta name="azam-default-skin"> in sync so subsequent pnq:theme-change events
+      // do not read a stale pre-POST meta value and revert the user's new selection.
+      try {
+        var metaEl = document.querySelector('meta[name="azam-default-skin"]');
+        if (next) {
+          if (!metaEl && document.head) {
+            metaEl = document.createElement('meta');
+            metaEl.setAttribute('name', 'azam-default-skin');
+            document.head.appendChild(metaEl);
+          }
+          if (metaEl) metaEl.setAttribute('content', next);
+        } else if (metaEl) {
+          metaEl.remove();
+        }
+      } catch (e2) {}
+      if (typeof onSuccess === 'function') onSuccess();
+      return true;
+    }).catch(function (err) {
+      if (mySeq !== persistSeq) return false;
+      if (typeof onError === 'function') onError(err);
+      return false;
+    });
+  }
+
+  function setSkin(skinId, opts) {
+    var next = isValidSkin(skinId) ? skinId : '';
+    try {
+      root.localStorage.setItem(STORAGE_KEY, next || 'none');
+    } catch (e) {}
+    applySkinToRoot(next);
+    if (opts && opts.persistServer) {
+      persistServerSkin(next, opts.onSuccess, opts.onError);
+    }
+    try {
+      root.dispatchEvent(new CustomEvent(DEFAULT_EVENT, { detail: { skin: next } }));
+    } catch (e2) {}
+    return next;
+  }
+
+  // Run immediately in <head> before first paint to prevent FOUC
+  var initialSkin = getActiveSkin();
+  applySkinToRoot(initialSkin);
+
+  // Re-assert Studio boot color if stock pnq-theme finishes async config load
+  root.addEventListener('pnq:theme-change', function () {
+    var active = getActiveSkin();
+    if (active) applySkinToRoot(active);
+    setTimeout(syncThemeCards, 0);
+  });
+  document.addEventListener('pnq:theme-applied', function () {
+    setTimeout(syncThemeCards, 0);
+  });
+
+  // Sync across tabs without polling
+  root.addEventListener('storage', function (e) {
+    if (e.key === STORAGE_KEY || e.key === null) {
+      applySkinToRoot(getActiveSkin());
+      syncThemeCards();
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // Login Page Enhancement (/login/) — L2 Aurora Mesh + Circular Portrait Halo
+  // Runs ONLY when an Azam Studio skin is selected. Stock login stays 100% untouched.
+  // --------------------------------------------------------------------------
+  function centerLogoBounds(img) {
+    if (!img || !img.complete || !img.naturalWidth || !img.naturalHeight) return;
+    try {
+      var canvas = document.createElement('canvas');
+      var sample = 64;
+      canvas.width = sample;
+      canvas.height = sample;
+      var ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return;
+      ctx.clearRect(0, 0, sample, sample);
+      ctx.drawImage(img, 0, 0, sample, sample);
+      var data = ctx.getImageData(0, 0, sample, sample).data;
+      var minX = sample, minY = sample, maxX = -1, maxY = -1;
+      for (var y = 0; y < sample; y++) {
+        for (var x = 0; x < sample; x++) {
+          var alpha = data[(y * sample + x) * 4 + 3];
+          if (alpha > 16) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < minX || maxY < minY) return;
+
+      var aspect = img.naturalWidth / img.naturalHeight;
+      var rW = aspect >= 1 ? 1 : aspect;
+      var rH = aspect >= 1 ? (1 / aspect) : 1;
+      var offX = (1 - rW) / 2;
+      var offY = (1 - rH) / 2;
+
+      var cxNorm = ((minX + maxX + 1) / 2) / sample;
+      var topNorm = minY / sample;
+      var botNorm = (maxY + 1) / sample;
+
+      var boxCx = offX + rW * cxNorm;
+      var boxTop = offY + rH * topNorm;
+      var boxBot = offY + rH * botNorm;
+
+      var txPct = Math.max(-14, Math.min(14, (0.5 - boxCx) * 100));
+      var tyPct = 0;
+      if (boxTop < 0.08 && boxBot < 0.96) {
+        tyPct = Math.min(8, (0.09 - boxTop) * 100);
+      } else if (boxTop > 0.16 && boxBot > 0.90) {
+        tyPct = Math.max(-6, (0.14 - boxTop) * 100);
+      }
+
+      // Apply only optical translation; never zoom-crop the subject
+      img.style.transform = 'translate(' + txPct.toFixed(2) + '%, ' + tyPct.toFixed(2) + '%)';
+    } catch (e) {
+      // Cross-origin or tainted fallback keeps default contain center
+    }
+  }
+
+  function enhanceLogin() {
+    if (!getActiveSkin()) return;
+    var form = document.getElementById('login-form');
+    if (!form) return;
+    var body = document.body;
+    if (!body || body.classList.contains('azam-login-active')) return;
+    body.classList.add('azam-login-active');
+
+    // Static L2 dot-matrix mesh + subtle SVG network arcs behind login card
+    var mesh = document.createElement('div');
+    mesh.className = 'azam-login-mesh';
+    mesh.setAttribute('aria-hidden', 'true');
+    body.insertBefore(mesh, body.firstChild);
+
+    var svgNS = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'azam-login-svg');
+    svg.setAttribute('viewBox', '0 0 1200 800');
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.innerHTML =
+      '<defs>' +
+        '<linearGradient id="azam-lg-1" x1="0%" y1="0%" x2="100%" y2="100%">' +
+          '<stop offset="0%" stop-color="var(--azam-accent)" stop-opacity="0.28"/>' +
+          '<stop offset="100%" stop-color="var(--azam-accent-2)" stop-opacity="0.06"/>' +
+        '</linearGradient>' +
+      '</defs>' +
+      '<path d="M-40 620 C 260 470, 420 690, 660 460 S 1020 260, 1260 190" fill="none" stroke="url(#azam-lg-1)" stroke-width="1.5"/>' +
+      '<path d="M-20 220 C 240 310, 420 120, 740 280 S 1040 580, 1240 640" fill="none" stroke="url(#azam-lg-1)" stroke-width="1.2" stroke-dasharray="5 6"/>' +
+      '<circle cx="215" cy="542" r="4" fill="var(--azam-accent)" fill-opacity="0.45"/>' +
+      '<circle cx="660" cy="460" r="4.5" fill="var(--azam-accent-2)" fill-opacity="0.42"/>' +
+      '<circle cx="965" cy="305" r="3.5" fill="var(--azam-accent)" fill-opacity="0.38"/>' +
+      '<circle cx="310" cy="242" r="3.5" fill="var(--azam-accent-2)" fill-opacity="0.35"/>';
+    body.insertBefore(svg, mesh.nextSibling);
+
+    // Wrap #brand-logo cleanly in circular studio halo without zooming/cropping
+    var logo = document.getElementById('brand-logo');
+    if (logo && logo.parentElement && !logo.closest('.azam-brand-halo')) {
+      var halo = document.createElement('div');
+      halo.className = 'azam-brand-halo';
+      var aura = document.createElement('span');
+      aura.className = 'azam-brand-halo-aura';
+      aura.setAttribute('aria-hidden', 'true');
+      var ring = document.createElement('span');
+      ring.className = 'azam-brand-halo-ring';
+      ring.setAttribute('aria-hidden', 'true');
+      var inner = document.createElement('span');
+      inner.className = 'azam-brand-halo-inner';
+
+      logo.parentElement.insertBefore(halo, logo);
+      halo.appendChild(aura);
+      halo.appendChild(ring);
+      halo.appendChild(inner);
+      inner.appendChild(logo);
+
+      if (logo.complete && logo.naturalWidth > 0) {
+        centerLogoBounds(logo);
+      }
+      logo.addEventListener('load', function () {
+        centerLogoBounds(logo);
+      });
+    }
+
+    // Password eye toggle button
+    var pass = document.getElementById('password');
+    if (pass && pass.parentElement && !pass.parentElement.classList.contains('azam-pw-wrap')) {
+      var pwWrap = document.createElement('div');
+      pwWrap.className = 'azam-pw-wrap';
+      pass.parentElement.insertBefore(pwWrap, pass);
+      pwWrap.appendChild(pass);
+
+      var eyeBtn = document.createElement('button');
+      eyeBtn.type = 'button';
+      eyeBtn.className = 'azam-pw-toggle';
+      eyeBtn.setAttribute('aria-label', 'Show password');
+      eyeBtn.setAttribute('aria-pressed', 'false');
+      var EYE_OPEN =
+        '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+          '<path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/>' +
+          '<circle cx="12" cy="12" r="3"/>' +
+        '</svg>';
+      var EYE_OFF =
+        '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+          '<path d="M17.94 17.94A10.4 10.4 0 0 1 12 19.5c-6.2 0-10-7.5-10-7.5a18.5 18.5 0 0 1 5.06-5.94"/>' +
+          '<path d="M9.9 4.24A9.1 9.1 0 0 1 12 4.5c6.2 0 10 7.5 10 7.5a18.5 18.5 0 0 1-2.16 3.19"/>' +
+          '<path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>' +
+          '<line x1="2" y1="2" x2="22" y2="22"/>' +
+        '</svg>';
+      eyeBtn.innerHTML = EYE_OPEN;
+      eyeBtn.addEventListener('click', function () {
+        var show = pass.type === 'password';
+        pass.type = show ? 'text' : 'password';
+        eyeBtn.innerHTML = show ? EYE_OFF : EYE_OPEN;
+        eyeBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
+        eyeBtn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      });
+      pwWrap.appendChild(eyeBtn);
+    }
+
+    // Segmented pill (Default | HTML5) synced to #console-pref
+    var sel = document.getElementById('console-pref');
+    if (sel && sel.parentElement && !sel.parentElement.querySelector('.azam-seg')) {
+      sel.hidden = true;
+      var seg = document.createElement('div');
+      seg.className = 'azam-seg';
+      seg.setAttribute('role', 'group');
+      seg.setAttribute('aria-label', 'Console preference');
+
+      var opts = [
+        { val: 'native', label: 'Default Console' },
+        { val: 'html5', label: 'HTML5 Console' }
+      ];
+      var btns = [];
+      function syncSeg() {
+        for (var j = 0; j < btns.length; j++) {
+          var active = btns[j].dataset.val === (sel.value || 'native');
+          btns[j].classList.toggle('is-active', active);
+          btns[j].setAttribute('aria-pressed', active ? 'true' : 'false');
+        }
+      }
+      for (var k = 0; k < opts.length; k++) {
+        (function (opt) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'azam-seg-btn';
+          b.dataset.val = opt.val;
+          b.textContent = opt.label;
+          b.addEventListener('click', function () {
+            sel.value = opt.val;
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+            syncSeg();
+          });
+          btns.push(b);
+          seg.appendChild(b);
+        })(opts[k]);
+      }
+      sel.addEventListener('change', syncSeg);
+      syncSeg();
+      sel.parentElement.appendChild(seg);
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // System -> Themes Integration (/main/#/system)
+  // Appends S1–S5 cards into .theme-options; selecting stock clears Studio skin.
+  // --------------------------------------------------------------------------
+  function syncThemeCards() {
+    var container = document.querySelector('.theme-card .theme-options');
+    if (!container) return;
+    var activeSkin = getActiveSkin();
+    var stockBtns = container.querySelectorAll('[data-theme-profile]');
+    for (var a = 0; a < stockBtns.length; a++) {
+      if (activeSkin) {
+        stockBtns[a].classList.remove('is-selected');
+        stockBtns[a].setAttribute('aria-checked', 'false');
+      } else {
+        var currentStock = (root.PnqTheme && root.PnqTheme.read) ? root.PnqTheme.read() : document.documentElement.dataset.themeProfile;
+        var match = stockBtns[a].getAttribute('data-theme-profile') === currentStock;
+        stockBtns[a].classList.toggle('is-selected', match);
+        stockBtns[a].setAttribute('aria-checked', match ? 'true' : 'false');
+      }
+    }
+    var studioBtns = container.querySelectorAll('[data-azam-skin-option]');
+    for (var b = 0; b < studioBtns.length; b++) {
+      var isSel = studioBtns[b].getAttribute('data-azam-skin-option') === activeSkin;
+      studioBtns[b].classList.toggle('is-selected', isSel);
+      studioBtns[b].setAttribute('aria-checked', isSel ? 'true' : 'false');
+    }
+    var badge = container.querySelector('.azam-studio-badge');
+    if (badge) {
+      var isAdm = Boolean(root.PnqApp && root.PnqApp.isAdmin === true);
+      badge.textContent = isAdm ? 'Server-Synced (All Browsers)' : 'Per-Browser Local Skin';
+    }
+  }
+
+  function mountSystemThemes() {
+    var card = document.querySelector('.theme-card');
+    if (!card) return;
+    var options = card.querySelector('.theme-options');
+    if (!options || options.querySelector('[data-azam-skin-option]')) {
+      syncThemeCards();
+      return;
+    }
+
+    var canPersistAdmin = function () {
+      return Boolean(root.PnqApp && root.PnqApp.isAdmin === true);
+    };
+    var statusEl = card.querySelector('.theme-status');
+
+    // Clear Studio skin (and server default for admins) whenever any built-in stock theme card button is clicked
+    if (!options.dataset.azamStockHooked) {
+      options.dataset.azamStockHooked = '1';
+      options.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('.theme-option[data-theme-profile]') : null;
+        if (!btn || !options.contains(btn) || btn.hasAttribute('data-azam-skin-option')) return;
+        setSkin('', {
+          persistServer: canPersistAdmin(),
+          onError: function (err) {
+            if (root.PnqApp && root.PnqApp.toast) {
+              root.PnqApp.toast('Theme saved locally, but failed to clear server default skin: ' + (err && err.message || err), 'warn');
+            }
+          }
+        });
+        syncThemeCards();
+      });
+    }
+
+    var head = document.createElement('div');
+    head.className = 'azam-studio-section-head';
+    var titleSpan = document.createElement('span');
+    titleSpan.textContent = 'Azam Studio Skins';
+    var badgeSpan = document.createElement('span');
+    badgeSpan.className = 'azam-studio-badge';
+    badgeSpan.textContent = canPersistAdmin() ? 'Server-Synced (All Browsers)' : 'Per-Browser Local Skin';
+    head.appendChild(titleSpan);
+    head.appendChild(badgeSpan);
+    options.appendChild(head);
+
+    SKINS.forEach(function (skin) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'theme-option';
+      button.setAttribute('role', 'radio');
+      button.setAttribute('data-azam-skin-option', skin.id);
+      button.setAttribute('aria-label', skin.label + ' studio theme');
+      // Admins persist server-side for all browsers/devices; non-admins toggle locally in localStorage.
+
+      var swatch = document.createElement('span');
+      swatch.className = 'theme-swatch';
+      swatch.setAttribute('aria-hidden', 'true');
+      var name = document.createElement('span');
+      name.className = 'theme-option-name';
+      name.textContent = skin.label;
+      var desc = document.createElement('span');
+      desc.className = 'theme-option-desc';
+      desc.textContent = skin.description;
+
+      button.appendChild(swatch);
+      button.appendChild(name);
+      button.appendChild(desc);
+
+      if (skin.chips && skin.chips.length) {
+        var strip = document.createElement('span');
+        strip.className = 'azam-chip-strip';
+        strip.setAttribute('aria-hidden', 'true');
+        for (var c = 0; c < skin.chips.length; c++) {
+          var chip = document.createElement('i');
+          chip.style.background = skin.chips[c];
+          strip.appendChild(chip);
+        }
+        button.appendChild(strip);
+      }
+
+      button.addEventListener('click', function () {
+        var willPersist = canPersistAdmin();
+        setSkin(skin.id, {
+          persistServer: willPersist,
+          onSuccess: function () {
+            if (statusEl) {
+              statusEl.className = 'theme-status';
+              statusEl.textContent = skin.label + ' Studio saved server-side for all browsers and devices.';
+            }
+            if (root.PnqApp && root.PnqApp.toast) {
+              root.PnqApp.toast(skin.label + ' Studio saved server-side.', 'ok');
+            }
+          },
+          onError: function (err) {
+            if (statusEl) {
+              statusEl.textContent = skin.label + ' Studio applied locally; server save failed (' + (err && err.message || err) + ').';
+            }
+            if (root.PnqApp && root.PnqApp.toast) {
+              root.PnqApp.toast('Could not persist Studio skin server-side: ' + (err && err.message || err), 'warn');
+            }
+          }
+        });
+        // Ensure dark palette preference on stock underlying tokens for coherence (admin only for global state)
+        if (willPersist && root.PnqTheme && root.PnqTheme.apply && document.documentElement.dataset.theme === 'light') {
+          try {
+            root.PnqTheme.apply('macos-26-dark', false);
+          } catch (e) {}
+        }
+        syncThemeCards();
+        if (statusEl) {
+          statusEl.className = 'theme-status';
+          statusEl.textContent = skin.label + (willPersist
+            ? ' Studio active — saving server default...'
+            : ' Studio is active in this browser.');
+        }
+        if (!willPersist && root.PnqApp && root.PnqApp.toast) {
+          root.PnqApp.toast(skin.label + ' Studio activated.', 'ok');
+        }
+      });
+
+      options.appendChild(button);
+    });
+
+    syncThemeCards();
+  }
+
+  // --------------------------------------------------------------------------
+  // Phase 4: Zero-Polling Quick Preview Card (/main/#/labs empty inspector)
+  // --------------------------------------------------------------------------
+  var RECENT_KEY = 'pnq.azam.recentLabs';
+  function readRecentLabs() {
+    try {
+      var raw = root.localStorage.getItem(RECENT_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr.slice(0, 5) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+  function recordRecentLab(name, path) {
+    if (!name || !path) return;
+    try {
+      var list = readRecentLabs().filter(function (x) { return x && x.path !== path; });
+      list.unshift({ name: String(name).slice(0, 80), path: String(path).slice(0, 220), ts: Date.now() });
+      root.localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 5)));
+    } catch (e) {}
+  }
+
+  function mountQuickPreview() {
+    var insp = document.querySelector('.pnq-labs__inspector');
+    if (!insp) return;
+    var emptyCtx = insp.querySelector('.pnq-labs__folder-context');
+    var existing = insp.querySelector('#azam-quick-preview');
+    if (!emptyCtx) {
+      if (existing) existing.remove();
+      return;
+    }
+    var meta = insp.querySelector('.pnq-labs__folder-meta');
+    var dds = meta ? meta.querySelectorAll('dd') : [];
+    var labsCount = dds[0] ? dds[0].textContent.trim() : '0';
+    var subsCount = dds[1] ? dds[1].textContent.trim() : '0';
+    var sig = labsCount + '|' + subsCount + '|' + (readRecentLabs().length) + '|' + (getActiveSkin() || 'stock');
+    if (existing && existing.dataset.sig === sig) return;
+    if (existing) existing.remove();
+
+    var card = document.createElement('div');
+    card.id = 'azam-quick-preview';
+    card.className = 'azam-qp';
+    card.dataset.sig = sig;
+
+    var kpis = document.createElement('div');
+    kpis.className = 'azam-qp-kpis';
+    [
+      { val: labsCount, lbl: 'Labs', cls: '' },
+      { val: subsCount, lbl: 'Subfolders', cls: 'is-accent' },
+      { val: '0px', lbl: 'Blur Cost', cls: 'is-ok' }
+    ].forEach(function (k) {
+      var b = document.createElement('div');
+      b.className = 'azam-qp-kpi';
+      var v = document.createElement('div');
+      v.className = 'azam-qp-kv ' + k.cls;
+      v.textContent = k.val;
+      var l = document.createElement('div');
+      l.className = 'azam-qp-kl';
+      l.textContent = k.lbl;
+      b.appendChild(v);
+      b.appendChild(l);
+      kpis.appendChild(b);
+    });
+    card.appendChild(kpis);
+
+    var box = document.createElement('div');
+    box.className = 'azam-qp-box';
+    var hdr = document.createElement('div');
+    hdr.className = 'azam-qp-hdr';
+    var hL = document.createElement('span');
+    hL.textContent = 'Recently Viewed Labs';
+    var hR = document.createElement('span');
+    hR.textContent = 'Local Cache · 0 Polling';
+    hdr.appendChild(hL);
+    hdr.appendChild(hR);
+    box.appendChild(hdr);
+
+    var rec = readRecentLabs();
+    if (!rec.length) {
+      var em = document.createElement('div');
+      em.className = 'azam-qp-empty';
+      em.textContent = 'Click any lab to inspect it here and pin it to this quick-jump list.';
+      box.appendChild(em);
+    } else {
+      rec.forEach(function (item) {
+        var row = document.createElement('div');
+        row.className = 'azam-qp-item';
+        var nm = document.createElement('div');
+        nm.textContent = item.name;
+        var sp = document.createElement('span');
+        sp.textContent = item.path.split('/').slice(0, -1).pop() || 'Workspace';
+        row.appendChild(nm);
+        row.appendChild(sp);
+        box.appendChild(row);
+      });
+    }
+    card.appendChild(box);
+
+    var foot = document.createElement('div');
+    foot.className = 'azam-qp-foot';
+    var fL = document.createElement('div');
+    var dot = document.createElement('span');
+    dot.className = 'azam-qp-dot';
+    fL.appendChild(dot);
+    var skinObj = SKIN_MAP[getActiveSkin()];
+    fL.appendChild(document.createTextNode((skinObj ? skinObj.label : 'Stock') + ' · Static UI'));
+    var fR = document.createElement('span');
+    fR.textContent = 'No bg timers';
+    foot.appendChild(fL);
+    foot.appendChild(fR);
+    card.appendChild(foot);
+
+    insp.appendChild(card);
+  }
+
+  function watchMainView() {
+    var viewEl = document.getElementById('view');
+    if (!viewEl) return;
+    mountSystemThemes();
+    mountQuickPreview();
+    if (!viewEl.dataset.azamClickHooked) {
+      viewEl.dataset.azamClickHooked = '1';
+      viewEl.addEventListener('click', function (ev) {
+        var tr = ev.target && ev.target.closest ? ev.target.closest('tr.pnq-labs__lab-row, [data-lab-path]') : null;
+        if (!tr) return;
+        var p = tr.getAttribute('data-lab-path') || '';
+        var nmEl = tr.querySelector('strong, .pnq-labs__lab-name, td:nth-child(2)');
+        var nm = nmEl ? nmEl.textContent.trim() : '';
+        if (nm && p) {
+          recordRecentLab(nm, p);
+        } else if (nm) {
+          var crumb = document.querySelector('.pnq-labs__breadcrumbs [aria-current="page"]');
+          recordRecentLab(nm, (crumb ? crumb.textContent.trim() : '') + '/' + nm);
+        }
+      });
+    }
+    if (typeof MutationObserver === 'function' && !viewEl.dataset.azamObserved) {
+      viewEl.dataset.azamObserved = '1';
+      var deb = null;
+      var obs = new MutationObserver(function () {
+        if (deb) return;
+        deb = setTimeout(function () {
+          deb = null;
+          if (document.querySelector('.theme-card')) {
+            mountSystemThemes();
+          }
+          if (document.querySelector('.pnq-labs__inspector')) {
+            mountQuickPreview();
+          }
+        }, 100);
+      });
+      obs.observe(viewEl, { childList: true, subtree: true });
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // Lab Topology Helpers (Canvas mount mirror + passive Switch icon fallback)
+  // --------------------------------------------------------------------------
+  function initLabHelpers() {
+    var isLabPage = !!document.querySelector('#loading-lab, .pnq-canvas-flow') ||
+      location.pathname.indexOf('/themes/') === 0 ||
+      location.pathname.indexOf('/lab') === 0;
+    if (!isLabPage) return;
+
+    // Passive broken-icon healer (single capture listener, 0 polling)
+    document.addEventListener('error', function (ev) {
+      var img = ev.target;
+      if (!img || img.tagName !== 'IMG') return;
+      if (img.dataset && img.dataset.azamIconHealed) return;
+      var src = img.getAttribute('src') || '';
+      if (src.indexOf('Switch%20L2.png') !== -1 || src.indexOf('Switch L2.png') !== -1) {
+        img.dataset.azamIconHealed = '1';
+        img.src = '/images/icons/Switch.png';
+      }
+    }, true);
+
+    var skin = getActiveSkin();
+    if (skin) applySkinToRoot(skin);
+    var body = document.body;
+    if (body && typeof MutationObserver === 'function' && !body.dataset.azamFlowWatched) {
+      body.dataset.azamFlowWatched = '1';
+      var labObs = new MutationObserver(function () {
+        var flow = document.querySelector('.pnq-canvas-flow');
+        if (flow) {
+          var s = getActiveSkin();
+          if (s) flow.setAttribute('data-azam-skin', s);
+          labObs.disconnect();
+        }
+      });
+      labObs.observe(body, { childList: true, subtree: true });
+      setTimeout(function () { labObs.disconnect(); }, 15000);
+    }
+  }
+
+  function onReady() {
+    applySkinToRoot(getActiveSkin());
+    enhanceLogin();
+    watchMainView();
+    initLabHelpers();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', onReady);
+  } else {
+    onReady();
+  }
+
+  root.addEventListener('hashchange', function () {
+    setTimeout(function () {
+      mountSystemThemes();
+      mountQuickPreview();
+    }, 60);
+  });
+
+  root.AzamSkins = {
+    skins: SKINS,
+    get: getActiveSkin,
+    set: setSkin,
+    apply: applySkinToRoot
+  };
+})(window);

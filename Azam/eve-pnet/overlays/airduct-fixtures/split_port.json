@@ -1,0 +1,28 @@
+{
+  "port_kind": "control",
+  "host_id": 1,
+  "session_id": 12,
+  "node_id": 4,
+  "calls": [
+    {
+      "request": { "jsonrpc": "2.0", "id": 10, "method": "macRequest", "params": { "count": 2, "protocol_version": 2 } },
+      "expect_substr": "02:01:00:0c:04:00"
+    },
+    {
+      "request": { "jsonrpc": "2.0", "id": 11, "method": "ping", "params": {} },
+      "expect_substr": "\"result\":\"success\""
+    },
+    {
+      "request": { "jsonrpc": "2.0", "id": 12, "method": "wirelessEventMonitorReady", "params": {} },
+      "expect_substr": "\"status\":\"success\""
+    },
+    {
+      "request": { "jsonrpc": "2.0", "id": 13, "method": "wirelessInterfaceUp", "params": { "iface": "wlan0" } },
+      "expect_substr": "\"status\":\"success\""
+    },
+    {
+      "request": { "jsonrpc": "2.0", "id": 14, "method": "wirelessStationDisconnected", "params": {} },
+      "expect_substr": "\"status\":\"success\""
+    }
+  ]
+}

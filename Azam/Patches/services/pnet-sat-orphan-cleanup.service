@@ -1,0 +1,13 @@
+[Unit]
+Description=PNETLab 8.4.6 Orphan Bridge, VXLAN, TAP & Dead-Session IOL Cleanup
+After=network.target pnetlab-execd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/pnet-sat-orphan-cleanup.py --master-safe
+TimeoutSec=180
+Restart=no
+Nice=19
+IOSchedulingClass=idle
+StandardOutput=journal
+StandardError=journal

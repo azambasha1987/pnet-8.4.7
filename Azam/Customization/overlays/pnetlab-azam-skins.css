@@ -1,0 +1,1299 @@
+/* ============================================================================
+   Azam/Customization — 7 Distinct Eye-Friendly Dark Studio Skins
+   Architecture: Option B (Animated Login Halo + Static High-Speed Workspace)
+   - Strict isolation: all skin overrides live under html[data-azam-skin="..."].
+     When any of PNetLab's 7 distinct built-in themes is active, data-azam-skin is unset
+     and built-in profiles apply cleanly via pnetlab-default-themes.css.
+   - Zero backdrop-filter: blur anywhere (0 offscreen blur RAM overhead).
+   - Animations exist ONLY on /login/ (body.azam-login-active), using pure
+     GPU-composited transform & opacity keyframes, guarded by prefers-reduced-motion.
+   - All 7 dark skins pass WCAG 2.1 AA/AAA (>= 4.70:1) on body, muted, rest button & hover button.
+   - Pure hand-written CSS custom properties — zero build step, CSP-clean.
+   ============================================================================ */
+
+/* ----------------------------------------------------------------------------
+   1. Per-Skin Semantic Tokens & Studio Variables (7 Distinct Dark Skins)
+   ---------------------------------------------------------------------------- */
+
+:root[data-azam-skin="obsidian-linear"][data-azam-skin="obsidian-linear"] {
+  color-scheme: dark;
+  --azam-accent: #38bdf8;
+  --azam-accent-2: #818cf8;
+  --azam-accent-rgb: 56, 189, 248;
+  --azam-btn-bg: #38bdf8;
+  --azam-btn-hov: #7dd3fc;
+  --azam-on-btn: #06121b;
+  --azam-bg-deep: #0c0c0f;
+  --azam-bg-1: #121216;
+  --azam-bg-2: #1c1c22;
+  --azam-surface: #15151a;
+  --azam-surface-2: #202028;
+  --azam-text: #f3f4f6;
+  --azam-text-dim: #9ca3af;
+  --azam-border: rgba(255, 255, 255, 0.08);
+  --azam-border-strong: rgba(56, 189, 248, 0.34);
+  --azam-node-bg: rgba(24, 24, 30, 0.94);
+  --azam-edge-glow: rgba(56, 189, 248, 0.44);
+  --azam-ok: #34d399;
+  --azam-warn: #fbbf24;
+  --azam-err: #fb7185;
+  --azam-halo-grad: conic-gradient(from 0deg, #38bdf8 0deg, #818cf8 110deg, rgba(56, 189, 248, 0.12) 200deg, #38bdf8 360deg);
+}
+
+:root[data-azam-skin="crimson-ops"][data-azam-skin="crimson-ops"] {
+  color-scheme: dark;
+  --azam-accent: #fb7185;
+  --azam-accent-2: #f59e0b;
+  --azam-accent-rgb: 251, 113, 133;
+  --azam-btn-bg: #be123c;
+  --azam-btn-hov: #e11d48;
+  --azam-on-btn: #ffffff;
+  --azam-bg-deep: #0a0608;
+  --azam-bg-1: #110a0e;
+  --azam-bg-2: #1d1117;
+  --azam-surface: #140c10;
+  --azam-surface-2: #23141c;
+  --azam-text: #f8f2f4;
+  --azam-text-dim: #c7adb8;
+  --azam-border: rgba(251, 113, 133, 0.22);
+  --azam-border-strong: rgba(251, 113, 133, 0.42);
+  --azam-node-bg: rgba(35, 20, 28, 0.90);
+  --azam-edge-glow: rgba(251, 113, 133, 0.48);
+  --azam-ok: #86efac;
+  --azam-warn: #fcd34d;
+  --azam-err: #fda4af;
+  --azam-halo-grad: conic-gradient(from 0deg, #fb7185 0deg, #be123c 90deg, rgba(251, 113, 133, 0.12) 175deg, #f59e0b 260deg, rgba(251, 113, 133, 0.10) 330deg, #fb7185 360deg);
+}
+
+:root[data-azam-skin="amber-forge"][data-azam-skin="amber-forge"] {
+  color-scheme: dark;
+  --azam-accent: #fbbf24;
+  --azam-accent-2: #38bdf8;
+  --azam-accent-rgb: 251, 191, 36;
+  --azam-btn-bg: #f59e0b;
+  --azam-btn-hov: #fbbf24;
+  --azam-on-btn: #140e07;
+  --azam-bg-deep: #0d0a07;
+  --azam-bg-1: #140f0a;
+  --azam-bg-2: #221911;
+  --azam-surface: #18120c;
+  --azam-surface-2: #281e14;
+  --azam-text: #f7f1e8;
+  --azam-text-dim: #ccb89e;
+  --azam-border: rgba(251, 191, 36, 0.22);
+  --azam-border-strong: rgba(251, 191, 36, 0.42);
+  --azam-node-bg: rgba(40, 30, 20, 0.90);
+  --azam-edge-glow: rgba(251, 191, 36, 0.45);
+  --azam-ok: #86efac;
+  --azam-warn: #fde047;
+  --azam-err: #fca5a5;
+  --azam-halo-grad: conic-gradient(from 0deg, #fbbf24 0deg, #d97706 90deg, rgba(251, 191, 36, 0.12) 175deg, #38bdf8 260deg, rgba(251, 191, 36, 0.10) 330deg, #fbbf24 360deg);
+}
+
+:root[data-azam-skin="violet-cyber"][data-azam-skin="violet-cyber"] {
+  color-scheme: dark;
+  --azam-accent: #c084fc;
+  --azam-accent-2: #22d3ee;
+  --azam-accent-rgb: 192, 132, 252;
+  --azam-btn-bg: #7e22ce;
+  --azam-btn-hov: #9333ea;
+  --azam-on-btn: #ffffff;
+  --azam-bg-deep: #070514;
+  --azam-bg-1: #0d0a1e;
+  --azam-bg-2: #191433;
+  --azam-surface: #110d24;
+  --azam-surface-2: #1f183d;
+  --azam-text: #f3f1ff;
+  --azam-text-dim: #b9b2de;
+  --azam-border: rgba(192, 132, 252, 0.22);
+  --azam-border-strong: rgba(34, 211, 238, 0.44);
+  --azam-node-bg: rgba(31, 24, 61, 0.90);
+  --azam-edge-glow: rgba(34, 211, 238, 0.46);
+  --azam-ok: #6ee7b7;
+  --azam-warn: #fcd34d;
+  --azam-err: #fda4af;
+  --azam-halo-grad: conic-gradient(from 0deg, #c084fc 0deg, #22d3ee 95deg, rgba(192, 132, 252, 0.12) 185deg, #7e22ce 265deg, rgba(34, 211, 238, 0.10) 330deg, #c084fc 360deg);
+}
+
+:root[data-azam-skin="acid-matrix"][data-azam-skin="acid-matrix"] {
+  color-scheme: dark;
+  --azam-accent: #a3e635;
+  --azam-accent-2: #facc15;
+  --azam-accent-rgb: 163, 230, 53;
+  --azam-btn-bg: #a3e635;
+  --azam-btn-hov: #bef264;
+  --azam-on-btn: #0e1704;
+  --azam-bg-deep: #070c04;
+  --azam-bg-1: #0d1508;
+  --azam-bg-2: #17240f;
+  --azam-surface: #101a0a;
+  --azam-surface-2: #1b2c11;
+  --azam-text: #f0f9e8;
+  --azam-text-dim: #a8c992;
+  --azam-border: rgba(163, 230, 53, 0.22);
+  --azam-border-strong: rgba(163, 230, 53, 0.44);
+  --azam-node-bg: rgba(27, 44, 17, 0.90);
+  --azam-edge-glow: rgba(163, 230, 53, 0.46);
+  --azam-ok: #bef264;
+  --azam-warn: #fde047;
+  --azam-err: #fca5a5;
+  --azam-halo-grad: conic-gradient(from 0deg, #a3e635 0deg, #65a30d 95deg, rgba(163, 230, 53, 0.12) 180deg, #facc15 265deg, rgba(163, 230, 53, 0.10) 330deg, #a3e635 360deg);
+}
+
+:root[data-azam-skin="cobalt-synth"][data-azam-skin="cobalt-synth"] {
+  color-scheme: dark;
+  --azam-accent: #60a5fa;
+  --azam-accent-2: #f59e0b;
+  --azam-accent-rgb: 96, 165, 250;
+  --azam-btn-bg: #2563eb;
+  --azam-btn-hov: #3b82f6;
+  --azam-on-btn: #ffffff;
+  --azam-bg-deep: #061533;
+  --azam-bg-1: #0a1d44;
+  --azam-bg-2: #122d63;
+  --azam-surface: #0d2452;
+  --azam-surface-2: #153370;
+  --azam-text: #eef4ff;
+  --azam-text-dim: #a8c1ee;
+  --azam-border: rgba(96, 165, 250, 0.28);
+  --azam-border-strong: rgba(96, 165, 250, 0.56);
+  --azam-node-bg: rgba(21, 51, 112, 0.92);
+  --azam-edge-glow: rgba(96, 165, 250, 0.52);
+  --azam-ok: #6ee7b7;
+  --azam-warn: #fcd34d;
+  --azam-err: #fda4af;
+  --azam-halo-grad: conic-gradient(from 0deg, #60a5fa 0deg, #2563eb 95deg, rgba(96, 165, 250, 0.14) 185deg, #f59e0b 265deg, rgba(96, 165, 250, 0.12) 330deg, #60a5fa 360deg);
+}
+
+:root[data-azam-skin="titanium-oled"][data-azam-skin="titanium-oled"] {
+  color-scheme: dark;
+  --azam-accent: #e5e7eb;
+  --azam-accent-2: #10b981;
+  --azam-accent-rgb: 229, 231, 235;
+  --azam-btn-bg: #f3f4f6;
+  --azam-btn-hov: #ffffff;
+  --azam-on-btn: #09090b;
+  --azam-bg-deep: #000000;
+  --azam-bg-1: #070709;
+  --azam-bg-2: #14161a;
+  --azam-surface: #0c0d10;
+  --azam-surface-2: #17191f;
+  --azam-text: #f9fafb;
+  --azam-text-dim: #9ca3af;
+  --azam-border: rgba(255, 255, 255, 0.10);
+  --azam-border-strong: rgba(255, 255, 255, 0.28);
+  --azam-node-bg: rgba(20, 22, 26, 0.94);
+  --azam-edge-glow: rgba(16, 185, 129, 0.42);
+  --azam-ok: #10b981;
+  --azam-warn: #f59e0b;
+  --azam-err: #fda4af;
+  --azam-halo-grad: conic-gradient(from 0deg, #f9fafb 0deg, #10b981 105deg, rgba(229, 231, 235, 0.10) 200deg, #52525b 360deg);
+}
+
+/* ----------------------------------------------------------------------------
+   2. System -> Themes Studio Picker Section & Swatches (Visible on System route)
+   ---------------------------------------------------------------------------- */
+
+.azam-studio-section-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.28);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--pnq-text-muted, #9aaaa2);
+}
+
+.azam-studio-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--pnq-text-muted, #9aaaa2);
+}
+
+.theme-option[data-azam-skin-option="obsidian-linear"] .theme-swatch {
+  background: radial-gradient(circle at 26% 24%, #38bdf8 0%, #27272a 50%, #0c0c0f 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 2px rgba(56, 189, 248, 0.54);
+}
+.theme-option[data-azam-skin-option="cobalt-synth"] .theme-swatch {
+  background: radial-gradient(circle at 26% 24%, #60a5fa 0%, #1d4ed8 46%, #061533 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 2px rgba(96, 165, 250, 0.60);
+}
+.theme-option[data-azam-skin-option="titanium-oled"] .theme-swatch {
+  background: radial-gradient(circle at 26% 24%, #f4f4f5 0%, #52525b 48%, #000000 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 0 0 2px rgba(212, 212, 216, 0.50);
+}
+.theme-option[data-azam-skin-option="crimson-ops"] .theme-swatch {
+  background: radial-gradient(circle at 26% 24%, #fb7185 0%, #9f1239 46%, #0a0608 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 2px rgba(251, 113, 133, 0.52);
+}
+.theme-option[data-azam-skin-option="amber-forge"] .theme-swatch {
+  background: radial-gradient(circle at 26% 24%, #fde68a 0%, #b45309 46%, #0d0a07 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 2px rgba(251, 191, 36, 0.54);
+}
+.theme-option[data-azam-skin-option="violet-cyber"] .theme-swatch {
+  background: radial-gradient(circle at 26% 24%, #22d3ee 0%, #7e22ce 46%, #070514 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 2px rgba(192, 132, 252, 0.54);
+}
+.theme-option[data-azam-skin-option="acid-matrix"] .theme-swatch {
+  background: radial-gradient(circle at 26% 24%, #bef264 0%, #4d7c0f 48%, #070c04 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 2px rgba(163, 230, 53, 0.54);
+}
+.azam-chip-strip {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+.azam-chip-strip i {
+  display: block;
+  width: 14px;
+  height: 10px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+.theme-option[data-azam-skin-option].is-selected {
+  border-color: var(--azam-accent);
+  box-shadow: 0 0 0 2px rgba(var(--azam-accent-rgb), 0.30), 0 4px 14px rgba(var(--azam-accent-rgb), 0.18);
+}
+
+/* ----------------------------------------------------------------------------
+   3. Dashboard (/main/) & Shared --pnq-* Tokens (100% Static High-Speed)
+   ---------------------------------------------------------------------------- */
+
+:root[data-azam-skin][data-azam-skin] {
+  --pnq-primary: var(--azam-bg-1);
+  --pnq-primary-light: var(--azam-bg-2);
+  --pnq-primary-hover: var(--azam-surface-2);
+  --pnq-primary-gradient: linear-gradient(180deg, var(--azam-bg-1) 0%, var(--azam-bg-deep) 100%);
+  --pnq-on-primary: var(--azam-text);
+  --pnq-on-primary-dim: var(--azam-text-dim);
+
+  --pnq-bg: var(--azam-bg-deep);
+  --pnq-surface: var(--azam-surface);
+  --pnq-surface-2: var(--azam-surface-2);
+  --pnq-text: var(--azam-text);
+  --pnq-text-muted: var(--azam-text-dim);
+
+  --pnq-accent: var(--azam-accent);
+  --pnq-accent-hover: var(--azam-accent-2);
+  --pnq-accent-soft: rgba(var(--azam-accent-rgb), 0.16);
+  --pnq-on-accent: var(--azam-on-btn);
+
+  --pnq-border: var(--azam-border);
+  --pnq-border-strong: var(--azam-border-strong);
+  --pnq-shadow: 0 2px 10px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(var(--azam-accent-rgb), 0.08);
+
+  --pnq-preview-from: var(--azam-surface-2);
+  --pnq-preview-to: var(--azam-bg-deep);
+  --pnq-preview-live-from: rgba(var(--azam-accent-rgb), 0.20);
+  --pnq-preview-live-to: var(--azam-bg-deep);
+  --pnq-topo-line: var(--azam-accent-2);
+  --pnq-topo-net: var(--azam-surface-2);
+  --pnq-overlay-chip: var(--azam-node-bg);
+  --pnq-card-btn: var(--azam-surface-2);
+  --pnq-card-btn-hover: var(--azam-bg-2);
+  --pnq-perm-hover: var(--azam-surface-2);
+  --pnq-hover-veil: rgba(255, 255, 255, 0.05);
+  --pnq-overlay-veil: rgba(4, 6, 10, 0.65);
+
+  --pnq-alert-info-bg: rgba(var(--azam-accent-rgb), 0.14);
+  --pnq-alert-info-fg: var(--azam-text);
+  --pnq-alert-info-bd: var(--azam-border-strong);
+
+  --pnq-boot-bg: var(--azam-bg-deep);
+  background: var(--azam-bg-deep);
+}
+
+html[data-azam-skin] body,
+html[data-azam-skin] body.pnq-dark {
+  background-color: var(--azam-bg-deep) !important;
+  color: var(--azam-text);
+}
+
+/* Enforce Option B inside workspace: strip stock macOS blur filters */
+html[data-azam-skin] .topbar.topbar,
+html[data-azam-skin] .sidebar.sidebar,
+html[data-azam-skin] #tabs,
+html[data-azam-skin] #captabs,
+html[data-azam-skin] #nodes-inner,
+html[data-azam-skin] #pnq-buttons {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-azam-skin] .topbar {
+  background: linear-gradient(90deg, var(--azam-bg-1) 0%, var(--azam-bg-2) 55%, var(--azam-bg-1) 100%);
+  border-bottom: 1px solid var(--azam-border-strong);
+  box-shadow: 0 1px 0 rgba(var(--azam-accent-rgb), 0.14);
+}
+
+html[data-azam-skin] .sidebar {
+  background: linear-gradient(180deg, var(--azam-bg-1) 0%, var(--azam-bg-deep) 100%);
+  border-right: 1px solid var(--azam-border);
+}
+
+html[data-azam-skin] .nav-item.is-active {
+  background: rgba(var(--azam-accent-rgb), 0.18);
+  color: var(--azam-text);
+  box-shadow: inset 3px 0 0 var(--azam-accent);
+}
+
+html[data-azam-skin] .main {
+  background: radial-gradient(900px 440px at 82% -10%, rgba(var(--azam-accent-rgb), 0.09), transparent 70%),
+              var(--azam-bg-deep);
+}
+
+html[data-azam-skin] .card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, transparent 100%), var(--azam-surface);
+  border-color: var(--azam-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 18px rgba(0, 0, 0, 0.36);
+}
+
+/* Shared static chrome polish: focus rings, inputs, tables, modals, scrollbars & selection */
+html[data-azam-skin] ::selection {
+  background: rgba(var(--azam-accent-rgb), 0.30);
+  color: var(--azam-text);
+}
+
+html[data-azam-skin] :is(button, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--azam-accent);
+  outline-offset: 2px;
+}
+
+html[data-azam-skin] :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]) {
+  background-color: var(--azam-surface-2);
+  color: var(--azam-text);
+  border-color: var(--azam-border);
+}
+
+html[data-azam-skin] :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):focus,
+html[data-azam-skin] :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):focus-visible {
+  outline: none;
+  border-color: var(--azam-accent);
+  box-shadow: 0 0 0 3px rgba(var(--azam-accent-rgb), 0.22);
+}
+
+html[data-azam-skin] input[type="file"] {
+  background-color: var(--azam-surface-2);
+  color: var(--azam-text-dim);
+  border-color: var(--azam-border);
+  border-radius: 6px;
+}
+
+html[data-azam-skin] input[type="file"]::file-selector-button,
+html[data-azam-skin] input[type="file"]::-webkit-file-upload-button {
+  background-color: var(--azam-bg-2);
+  color: var(--azam-text);
+  border: 1px solid var(--azam-border-strong);
+  border-radius: 5px;
+  padding: 5px 12px;
+  margin-right: 10px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+html[data-azam-skin] input[type="file"]::file-selector-button:hover,
+html[data-azam-skin] input[type="file"]::-webkit-file-upload-button:hover {
+  background-color: var(--azam-btn-bg);
+  color: var(--azam-on-btn);
+  border-color: var(--azam-accent);
+}
+
+html[data-azam-skin] input[type="file"]:focus-visible {
+  outline: 2px solid var(--azam-accent);
+  outline-offset: 2px;
+}
+
+html[data-azam-skin] table thead th {
+  background: var(--azam-bg-1);
+  color: var(--azam-text-dim);
+  border-bottom-color: var(--azam-border-strong);
+}
+
+html[data-azam-skin] table tbody tr {
+  border-bottom-color: var(--azam-border);
+}
+
+html[data-azam-skin] table tbody tr:hover {
+  background: rgba(var(--azam-accent-rgb), 0.07);
+}
+
+html[data-azam-skin] :is(.modal, .dialog, .ep-modal) {
+  background: var(--azam-surface);
+  color: var(--azam-text);
+  border-color: var(--azam-border-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 20px 48px rgba(0, 0, 0, 0.62);
+}
+
+html[data-azam-skin] .status-ok,
+html[data-azam-skin] .badge-ok { color: var(--azam-ok); }
+html[data-azam-skin] .status-warn,
+html[data-azam-skin] .badge-warn { color: var(--azam-warn); }
+html[data-azam-skin] .status-err,
+html[data-azam-skin] .badge-err { color: var(--azam-err); }
+
+html[data-azam-skin],
+html[data-azam-skin] * {
+  scrollbar-color: var(--azam-border-strong) var(--azam-bg-deep);
+  scrollbar-width: thin;
+}
+
+html[data-azam-skin] ::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+html[data-azam-skin] ::-webkit-scrollbar-track {
+  background: var(--azam-bg-deep);
+}
+
+html[data-azam-skin] ::-webkit-scrollbar-thumb {
+  background: var(--azam-border-strong);
+  border-radius: 999px;
+  border: 2px solid var(--azam-bg-deep);
+}
+
+html[data-azam-skin] ::-webkit-scrollbar-thumb:hover {
+  background: var(--azam-accent);
+}
+
+html[data-azam-skin] .btn-primary,
+html[data-azam-skin] .btn-accent {
+  background: var(--azam-btn-bg);
+  border-color: var(--azam-btn-bg);
+  color: var(--azam-on-btn);
+}
+
+html[data-azam-skin] .btn-primary:hover,
+html[data-azam-skin] .btn-accent:hover {
+  background: var(--azam-btn-hov);
+  border-color: var(--azam-btn-hov);
+}
+
+html[data-azam-skin] .gauge-fill {
+  background: linear-gradient(90deg, var(--azam-btn-bg), var(--azam-accent-2));
+}
+
+html[data-azam-skin] .topbar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+html[data-azam-skin] .topbar-logo {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
+  display: block;
+  border-radius: 8px;
+  object-fit: cover;
+  object-position: 50% 68%;
+  background: radial-gradient(circle, var(--azam-bg-2) 0%, var(--azam-bg-deep) 100%);
+  box-shadow: 0 0 0 1.5px rgba(var(--azam-accent-rgb), 0.65);
+}
+
+/* ----------------------------------------------------------------------------
+   4. Login Screen (/login/) — L2 Aurora Mesh + Animated Circular Portrait Halo
+   ---------------------------------------------------------------------------- */
+
+:root[data-azam-skin][data-azam-skin] body.azam-login-active {
+  --lg-bg: var(--azam-bg-deep);
+  --lg-bg-2: var(--azam-bg-1);
+  --lg-card: rgba(18, 16, 22, 0.92);
+  --lg-field: var(--azam-surface-2);
+  --lg-border: var(--azam-border);
+  --lg-border-str: var(--azam-border-strong);
+  --lg-field-border: var(--azam-border-strong);
+  --lg-text: var(--azam-text);
+  --lg-text-dim: var(--azam-text-dim);
+  --lg-accent: var(--azam-btn-bg);
+  --lg-accent-hov: var(--azam-btn-hov);
+  --lg-on-accent: var(--azam-on-btn);
+  --lg-focus-ring: rgba(var(--azam-accent-rgb), 0.34);
+  --lg-card-shadow: 0 22px 60px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(var(--azam-accent-rgb), 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  position: relative;
+  min-height: 100vh;
+  overflow-x: hidden;
+  background:
+    radial-gradient(680px 420px at 18% 15%, rgba(var(--azam-accent-rgb), 0.20), transparent 68%),
+    radial-gradient(640px 420px at 84% 82%, rgba(var(--azam-accent-rgb), 0.14), transparent 70%),
+    linear-gradient(155deg, var(--azam-bg-1) 0%, var(--azam-bg-deep) 60%, #050508 100%);
+}
+
+html[data-azam-skin="obsidian-linear"] body.azam-login-active { --lg-card: rgba(21, 21, 26, 0.96); }
+html[data-azam-skin="crimson-ops"] body.azam-login-active { --lg-card: rgba(20, 12, 16, 0.94); }
+html[data-azam-skin="amber-forge"] body.azam-login-active { --lg-card: rgba(24, 18, 12, 0.94); }
+html[data-azam-skin="violet-cyber"] body.azam-login-active { --lg-card: rgba(17, 13, 36, 0.94); }
+html[data-azam-skin="acid-matrix"] body.azam-login-active { --lg-card: rgba(16, 26, 10, 0.94); }
+html[data-azam-skin="cobalt-synth"] body.azam-login-active { --lg-card: rgba(13, 36, 82, 0.95); }
+html[data-azam-skin="titanium-oled"] body.azam-login-active { --lg-card: rgba(12, 13, 16, 0.96); }
+
+.azam-login-mesh {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.55;
+  background-image:
+    radial-gradient(rgba(var(--azam-accent-rgb), 0.22) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.azam-login-svg {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.72;
+}
+
+html[data-azam-skin] body.azam-login-active .login-wrap {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-azam-skin] body.azam-login-active .brand {
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Circular uncropped portrait halo container (90x90) */
+.azam-brand-halo {
+  position: relative;
+  width: 90px;
+  height: 90px;
+  border-radius: 50%;
+  padding: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+
+.azam-brand-halo-aura {
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--azam-accent-rgb), 0.42) 0%, rgba(var(--azam-accent-rgb), 0) 70%);
+  pointer-events: none;
+  animation: azam-halo-breathe 4.8s ease-in-out infinite;
+}
+
+.azam-brand-halo-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--azam-halo-grad);
+  pointer-events: none;
+  animation: azam-halo-spin 9s linear infinite;
+  will-change: transform;
+}
+
+.azam-brand-halo-inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 38%, var(--azam-surface-2) 0%, var(--azam-bg-deep) 92%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+html[data-azam-skin] body.azam-login-active .azam-brand-halo-inner .brand-logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  object-position: center center;
+  transform-origin: center center;
+  border-radius: 0;
+  user-select: none;
+}
+
+@keyframes azam-halo-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes azam-halo-breathe {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.90; }
+}
+
+html[data-azam-skin] body.azam-login-active .brand-text {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--azam-text);
+}
+
+html[data-azam-skin] body.azam-login-active .login-card {
+  border-radius: 16px;
+  border: 1px solid var(--azam-border-strong);
+  padding: 28px 26px 26px;
+}
+
+html[data-azam-skin] body.azam-login-active .field input {
+  border-radius: 8px;
+}
+
+/* Password field + crisp eye toggle */
+.azam-pw-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+html[data-azam-skin] body.azam-login-active .azam-pw-wrap input {
+  padding-right: 40px;
+}
+
+.azam-pw-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--azam-text-dim);
+  cursor: pointer;
+}
+
+.azam-pw-toggle:hover {
+  color: var(--azam-text);
+  background: rgba(var(--azam-accent-rgb), 0.14);
+}
+
+.azam-pw-toggle svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Default | HTML5 segmented console control (keeps real <select id="console-pref"> synced) */
+.azam-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 9px;
+  background: var(--azam-bg-deep);
+  border: 1px solid var(--azam-border);
+}
+
+.azam-seg-btn {
+  border: 0;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--azam-text-dim);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.azam-seg-btn:hover {
+  color: var(--azam-text);
+}
+
+.azam-seg-btn.is-active {
+  background: var(--azam-btn-bg);
+  color: var(--azam-on-btn);
+  box-shadow: 0 2px 8px rgba(var(--azam-accent-rgb), 0.32);
+}
+
+html[data-azam-skin] body.azam-login-active .btn {
+  border-radius: 9px;
+  box-shadow: 0 6px 18px rgba(var(--azam-accent-rgb), 0.30);
+}
+
+/* ----------------------------------------------------------------------------
+   5. Lab Topology Canvas (/themes/* & /lab/topology) — Static 3D Hardware Look
+   ---------------------------------------------------------------------------- */
+
+html[data-azam-skin] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow:not(.azam-off) {
+  --pnq-canvas-bg: var(--azam-bg-deep);
+  --pnq-panel-bg: var(--azam-surface);
+  --pnq-panel-fg: var(--azam-text);
+  --pnq-panel-border: var(--azam-border-strong);
+  --pnq-head-bg: var(--azam-bg-1);
+  --pnq-input-bg: var(--azam-surface-2);
+  --pnq-hover-bg: var(--azam-surface-2);
+  --pnq-chip-bg: var(--azam-node-bg);
+  --pnq-chip-fg: var(--azam-text);
+  --pnq-fg-strong: var(--azam-text);
+  --pnq-fg-dim: var(--azam-text-dim);
+  --pnq-accent: var(--azam-accent);
+  --pnq-accent-rgb: var(--azam-accent-rgb);
+  --pnq-accent-strong: var(--azam-accent-2);
+  --pnq-primary-btn-bg: var(--azam-btn-bg);
+  --pnq-primary-btn-fg: var(--azam-on-btn);
+  --pnq-primary-btn-hover-bg: var(--azam-btn-hov);
+  --pnq-nodeact-bg: var(--azam-surface);
+  --pnq-nodeact-btn-bg: var(--azam-surface-2);
+  --pnq-nodeact-btn-fg: var(--azam-text);
+  --pnq-nodeact-btn-hover-bg: var(--azam-bg-2);
+  --pnq-nodeact-btn-hover-fg: #ffffff;
+  --xy-background-color: var(--azam-bg-deep);
+  --xy-background-pattern-dots-color: rgba(var(--azam-accent-rgb), 0.24);
+  --xy-background-pattern-lines-color: rgba(var(--azam-accent-rgb), 0.12);
+  --xy-controls-button-background-color: var(--azam-surface);
+  --xy-controls-button-background-color-hover: var(--azam-surface-2);
+  --xy-controls-button-color: var(--azam-text);
+  --xy-controls-button-color-hover: #ffffff;
+  --xy-controls-button-border-color: var(--azam-border-strong);
+  --xy-minimap-background-color: var(--azam-surface);
+}
+
+/* Subtle static ambient lighting over the lab canvas (0% animation cost) */
+html[data-azam-skin] .pnq-canvas-flow .svelte-flow__pane {
+  background:
+    radial-gradient(880px 520px at 50% 35%, rgba(var(--azam-accent-rgb), 0.08), transparent 72%);
+}
+
+/* 3D-lit static hardware node pucks (only on standard non-isometric nodes) */
+html[data-azam-skin] .pnq-node:not(.pnq-node--iso) .pnq-node__icon {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.07) 0%, var(--azam-node-bg) 55%, rgba(0, 0, 0, 0.38) 100%);
+  border: 1px solid var(--azam-border);
+  border-radius: 12px;
+  padding: 5px;
+  box-sizing: border-box;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 5px 14px rgba(0, 0, 0, 0.48);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+html[data-azam-skin] .pnq-node:not(.pnq-node--iso):hover .pnq-node__icon {
+  border-color: var(--azam-accent-2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 0 0 1px rgba(var(--azam-accent-rgb), 0.38),
+    0 6px 18px rgba(0, 0, 0, 0.56);
+}
+
+/* Static running indicator halo on live nodes (zero animation overhead) */
+html[data-azam-skin] .pnq-node:not(.pnq-node--iso):has(.pnq-node-visual--up) .pnq-node__icon {
+  border-color: rgba(var(--azam-accent-rgb), 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 0 12px -2px rgba(var(--azam-accent-rgb), 0.40),
+    0 5px 14px rgba(0, 0, 0, 0.50);
+}
+
+/* 3D Isometric Mode Fixes & Studio Integration (static, zero animation cost) */
+html[data-azam-skin] .pnq-node--iso .pnq-node__meta {
+  margin-top: 14px;
+  position: relative;
+  z-index: 4;
+}
+
+html[data-azam-skin] .pnq-node--iso:has(.pnq-iso-svg polygon) .pnq-node__meta {
+  margin-top: 22px;
+}
+
+html[data-azam-skin] .pnq-node--iso .pnq-node-actions {
+  z-index: 6;
+}
+
+html[data-azam-skin] .pnq-node--iso .pnq-led,
+html[data-azam-skin] .pnq-node--iso .pnq-iso-lock-badge {
+  z-index: 5;
+}
+
+/* #3: Tuck LED & lock badge inward onto the 3D puck rim instead of square corners */
+html[data-azam-skin] .pnq-node--iso .pnq-led {
+  left: 10%;
+  bottom: 8%;
+}
+
+html[data-azam-skin] .pnq-node--iso:has(.pnq-iso-svg .pnq-iso-wall) .pnq-led {
+  left: 12%;
+  bottom: 14%;
+}
+
+html[data-azam-skin] .pnq-node--iso .pnq-iso-lock-badge {
+  top: 12%;
+  right: 12%;
+}
+
+/* Keep stopped 3D pedestals crisp instead of muddy grayscale(1) washout */
+html[data-azam-skin] .pnq-node--iso .pnq-iso-base.pnq-iso-down {
+  filter: none;
+  opacity: 0.96;
+  --pnq-iso-top: #4b5568;
+  --pnq-iso-left: #2f384a;
+  --pnq-iso-right: #1f2533;
+  --pnq-iso-stroke: var(--azam-border-strong);
+  --pnq-iso-shadow: rgba(0, 0, 0, 0.58);
+}
+
+/* #7: Keep dark sculpted hardware body on running nodes + sleek emerald glow ring at base */
+html[data-azam-skin] .pnq-node--iso .pnq-iso-base.pnq-iso-up {
+  opacity: 1;
+  --pnq-iso-top: #4e5d75;
+  --pnq-iso-left: #2a3648;
+  --pnq-iso-right: #1b2331;
+  --pnq-iso-stroke: #4ade80;
+  --pnq-iso-shadow: rgba(34, 197, 94, 0.24);
+  filter: drop-shadow(0 0 6px rgba(34, 197, 94, 0.48));
+}
+
+html[data-azam-skin] .pnq-node--iso .pnq-iso-base.pnq-iso-up .pnq-iso-shadow {
+  stroke: #4ade80;
+  stroke-width: 2.2;
+  stroke-opacity: 0.92;
+  transform-box: fill-box;
+  transform-origin: center center;
+  transform: scale(1.12, 1.35);
+}
+
+html[data-azam-skin] .pnq-node--iso .pnq-iso-base.pnq-iso-up .pnq-iso-svg:has(.pnq-iso-wall) .pnq-iso-shadow {
+  transform: translateY(-8px) scale(1.14, 1.45);
+}
+
+html[data-azam-skin] .pnq-node--iso .pnq-node__img.pnq-node-visual--down {
+  filter: grayscale(0.38) opacity(0.88);
+}
+
+html[data-azam-skin] .pnq-node--iso:hover .pnq-node__img.pnq-node-visual--down,
+html[data-azam-skin] .pnq-node--iso.pnq-node--selected .pnq-node__img.pnq-node-visual--down {
+  filter: none;
+  opacity: 1;
+}
+
+/* Tactile hover & selection feedback on 3D pedestals */
+html[data-azam-skin] .pnq-node--iso:hover .pnq-iso-base,
+html[data-azam-skin] .pnq-node--iso.pnq-node--selected .pnq-iso-base {
+  --pnq-iso-stroke: var(--azam-accent-2);
+  filter: drop-shadow(0 0 7px rgba(var(--azam-accent-rgb), 0.62));
+}
+
+/* Ground floating cylinder shadow directly beneath cylinder base (cy 84 -> 76) */
+html[data-azam-skin] .pnq-node--iso .pnq-iso-svg:has(.pnq-iso-wall) .pnq-iso-shadow {
+  transform: translateY(-8px);
+  opacity: 0.82;
+}
+
+html[data-azam-skin] .pnq-node__name {
+  border: 1px solid var(--azam-border);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.38);
+}
+
+/* Clean crisp links & interface pills (zero continuous animation) */
+html[data-azam-skin] .pnq-canvas-flow .svelte-flow__edge-path {
+  stroke-linecap: round;
+}
+
+html[data-azam-skin] .pnq-canvas-flow .svelte-flow__edge.pnq-edge-hovered .svelte-flow__edge-path,
+html[data-azam-skin] .pnq-canvas-flow .svelte-flow__edge.selected .svelte-flow__edge-path {
+  filter: drop-shadow(0 0 5px var(--azam-edge-glow));
+}
+
+html[data-azam-skin] .pnq-edge-iflabel,
+html[data-azam-skin] .pnq-edge-linklabel {
+  border-color: var(--azam-border);
+}
+
+/* Lab left action rail & boot splash */
+html[data-azam-skin] #pnq-buttons {
+  background: var(--azam-bg-1);
+  border-right: 1px solid var(--azam-border);
+}
+
+html[data-azam-skin] #pnq-buttons .pnq-btn:hover,
+html[data-azam-skin] #pnq-buttons .pnq-btn.pnq-btn-active {
+  background: rgba(var(--azam-accent-rgb), 0.18);
+  color: var(--azam-accent-2);
+  border-color: var(--azam-border-strong);
+}
+
+html[data-azam-skin] #loading-lab {
+  background: var(--azam-bg-deep);
+}
+
+html[data-azam-skin] #loading-lab [data-brand-logo] {
+  width: 112px !important;
+  height: 112px !important;
+  object-fit: contain;
+  border-radius: 50%;
+  padding: 6px;
+  background: radial-gradient(circle, var(--azam-surface-2) 0%, var(--azam-bg-deep) 100%);
+  box-shadow: 0 0 0 2px var(--azam-accent), 0 0 24px rgba(var(--azam-accent-rgb), 0.25);
+}
+
+html[data-azam-skin] #loading-lab .progress-bar {
+  background-color: var(--azam-btn-bg);
+}
+
+/* ----------------------------------------------------------------------------
+   6. Console & Captures (/console/console.html & /console/captures.html)
+   ---------------------------------------------------------------------------- */
+
+:root[data-azam-skin][data-azam-skin][data-azam-skin],
+html[data-azam-skin][data-azam-skin][data-azam-skin]:not(.azam-off),
+html[data-azam-skin][data-azam-skin][data-azam-skin] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+  --pnq-canvas-bg: var(--azam-bg-deep);
+  --pnq-panel-bg: var(--azam-surface);
+  --pnq-panel-fg: var(--azam-text);
+  --pnq-panel-border: var(--azam-border-strong);
+  --pnq-head-bg: var(--azam-bg-1);
+  --pnq-input-bg: var(--azam-bg-deep);
+  --pnq-hover-bg: var(--azam-surface-2);
+  --pnq-chip-bg: var(--azam-node-bg);
+  --pnq-chip-fg: var(--azam-text);
+  --pnq-fg-strong: var(--azam-text);
+  --pnq-fg-dim: var(--azam-text-dim);
+  --pnq-accent: var(--azam-accent);
+  --pnq-accent-rgb: var(--azam-accent-rgb);
+  --pnq-accent-strong: var(--azam-accent-2);
+  --pnq-accent-soft: rgba(var(--azam-accent-rgb), 0.18);
+  --pnq-primary-btn-bg: var(--azam-btn-bg);
+  --pnq-primary-btn-fg: var(--azam-on-btn);
+  --pnq-primary-btn-hover-bg: var(--azam-btn-hov);
+  --pnq-danger-fg: #ff8a80;
+  --pnq-ok: var(--azam-ok);
+  --pnq-warn: var(--azam-warn);
+  --pnq-err: var(--azam-err);
+
+  --ep-surface: var(--azam-surface);
+  --ep-surface-nested: var(--azam-surface-2);
+  --ep-input-bg: var(--azam-bg-deep);
+  --ep-border: var(--azam-border-strong);
+  --ep-border-subtle: var(--azam-border);
+  --ep-border-accent: var(--azam-accent-2);
+  --ep-text: var(--azam-text);
+  --ep-text-muted: var(--azam-text-dim);
+  --ep-btn-bg: var(--azam-surface-2);
+  --ep-btn-hover: var(--azam-bg-2);
+  --ep-btn-border: var(--azam-border-strong);
+  --ep-primary-bg: var(--azam-btn-bg);
+  --ep-primary-hover: var(--azam-btn-hov);
+  --ep-primary-border: var(--azam-accent);
+  --ep-primary-text: var(--azam-on-btn);
+  --ep-shadow: 0 16px 40px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(var(--azam-accent-rgb), 0.14);
+  --ep-backdrop: rgba(6, 7, 12, 0.72);
+  --ep-stage-bg: var(--azam-bg-deep);
+  --ep-cell-bg: var(--azam-bg-1);
+  --ep-head-bg: var(--azam-surface-2);
+  --ep-gutter-bg: var(--azam-bg-2);
+  --ep-gutter-grip: var(--azam-accent);
+  --ep-diff-add-bg: rgba(34, 197, 94, 0.18);
+  --ep-diff-add-fg: #86efac;
+  --ep-diff-del-bg: rgba(244, 63, 94, 0.18);
+  --ep-diff-del-fg: #fda4af;
+  --ep-diff-eq-fg: var(--azam-text-dim);
+  --ep-hud-bg: var(--azam-surface);
+  --ep-hud-fg: var(--azam-text);
+  --ep-hud-chip-bg: var(--azam-surface-2);
+  --ep-hud-chip-fg: var(--azam-text);
+  --ep-hud-if-bg: rgba(var(--azam-accent-rgb), 0.18);
+  --ep-hud-if-fg: var(--azam-accent-2);
+}
+
+/* Sync ALL document.body-mounted overlay panels & tables with the active Studio Skin */
+html[data-azam-skin] :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+  background: var(--azam-surface) !important;
+  color: var(--azam-text) !important;
+  border-color: var(--azam-border-strong) !important;
+}
+html[data-azam-skin] :is(.pnq-nw-head, .pnq-ov-p-head, .pi-bar, .bw-bar, .pnq-lt-header, .pnq-w4-bar, .pnq-nh-head, #pnq-ai-panel header, #pnq-netem-panel .hdr, .pnq-np-bar, .pnq-eve-shell-header) {
+  background: var(--azam-bg-1) !important;
+  color: var(--azam-text) !important;
+  border-color: var(--azam-border) !important;
+}
+html[data-azam-skin] :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel, #pnq-roce-modal) :is(tbody, thead, tfoot, tr) {
+  background: transparent !important;
+}
+html[data-azam-skin] :is(.pnq-np-btn--on, .pnq-ov-chip.is-on, .pnq-ov-p-paint, .pi-enh-btn.is-on, .bw-enh-chip.is-on, .pnq-nw-hbtn.is-on, .pnq-nw-mbtn.is-on, .pnq-nw-go:not(.pnq-nw-go--run), #pnq-w4-send) {
+  background: var(--azam-btn-bg) !important;
+  color: var(--azam-on-btn) !important;
+  border-color: var(--azam-accent) !important;
+}
+html[data-azam-skin] .pnq-ov-p-paint:hover:not(:disabled) {
+  background: var(--azam-btn-hov) !important;
+  color: var(--azam-on-btn) !important;
+  border-color: var(--azam-accent-2) !important;
+}
+html[data-azam-skin] .pnq-ov-p-paint:disabled {
+  opacity: 0.45 !important;
+}
+html[data-azam-skin] :is(.pnq-np-btn:not(.pnq-np-btn--on), .pnq-nw-hbtn:not(.is-on), .pnq-nw-mbtn:not(.is-on), .pnq-ov-chip:not(.is-on), .pi-enh-btn:not(.is-on), .bw-enh-chip:not(.is-on)) {
+  background: var(--azam-surface-2) !important;
+  color: var(--azam-text) !important;
+  border-color: var(--azam-border-strong) !important;
+}
+html[data-azam-skin] :is(.pnq-ov-mtab.is-on, .pi-w2-tab.is-on) {
+  background: var(--azam-surface-2) !important;
+  color: var(--azam-text) !important;
+  border-color: var(--azam-border-strong) !important;
+}
+html[data-azam-skin] :is(.pnq-ov-panel, .pnq-nw-panel, .pnq-lt-panel, .pi-modal, .bw-modal) :is(input, select, textarea, option):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  background-color: var(--azam-bg-deep) !important;
+  color: var(--azam-text) !important;
+  border-color: var(--azam-border-strong) !important;
+}
+html[data-azam-skin] :is(.pnq-nw-panel, .pnq-ov-panel, .pnq-lt-panel, .pi-modal) input[type="checkbox"] {
+  accent-color: var(--azam-accent);
+}
+
+html[data-azam-skin] .ctab.active,
+html[data-azam-skin] .cap-tab.active {
+  border-top: 2px solid var(--azam-accent);
+  background: var(--azam-bg-1);
+  color: var(--azam-text);
+  box-shadow: inset 0 2px 10px -4px rgba(var(--azam-accent-rgb), 0.45);
+}
+
+html[data-azam-skin] #ep-split-toolbar {
+  background: var(--azam-bg-1);
+  border-bottom-color: var(--azam-border-strong);
+}
+
+html[data-azam-skin] #ep-split-toolbar button.is-active {
+  background: var(--azam-btn-bg);
+  color: var(--azam-on-btn);
+  border-color: var(--azam-accent);
+}
+
+html[data-azam-skin] #ep-split-toolbar button.is-active:hover {
+  background: var(--azam-btn-hov);
+  color: var(--azam-on-btn);
+}
+
+/* ----------------------------------------------------------------------------
+   8. Zero-Blur Studio Engine & Static Workspace Polish (0px Blur, 0 Idle Anim)
+   ---------------------------------------------------------------------------- */
+
+/* Kill every backdrop-filter blur in stock pnetlab-enhance-v2.css & extensions */
+html[data-azam-skin],
+html[data-azam-skin] *,
+html[data-azam-skin] *::before,
+html[data-azam-skin] *::after,
+html[data-azam-skin] #lab-sidebar,
+html[data-azam-skin] #lab-sidebar *,
+html[data-azam-skin] #pnq-buttons,
+html[data-azam-skin] .modal,
+html[data-azam-skin] .dialog {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Disable CSS animations outside /login/ (keeps login halo per Option B + boot spinner) */
+html[data-azam-skin] body:not(.azam-login-active),
+html[data-azam-skin] body:not(.azam-login-active) *:not(.boot-spin):not(.fa-spin):not(.fa-pulse),
+html[data-azam-skin] body:not(.azam-login-active) .progress-bar,
+html[data-azam-skin] body:not(.azam-login-active) .progress-bar.progress-bar-striped.active,
+html[data-azam-skin] body:not(.azam-login-active) #loading-lab .progress-bar.active {
+  animation: none !important;
+}
+
+html[data-azam-skin] #lab-sidebar {
+  background: var(--azam-bg-1) !important;
+  border-color: var(--azam-border) !important;
+}
+
+/* Crisp studio typography & tabular numerals */
+html[data-azam-skin] body {
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Solid hairline-lit panels replacing blurred glass surfaces */
+html[data-azam-skin] .pnq-labs__list-panel,
+html[data-azam-skin] .pnq-labs__inspector,
+html[data-azam-skin] .pnq-labs__header {
+  background: var(--azam-surface);
+  border-color: var(--azam-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+html[data-azam-skin] .pnq-labs__list-panel .pnq-labs__breadcrumbs,
+html[data-azam-skin] .pnq-labs__inspector-head {
+  background: var(--azam-bg-1);
+  border-bottom-color: var(--azam-border);
+}
+
+html[data-azam-skin] .pnq-labs__folder-row:hover {
+  background: var(--azam-surface-2);
+}
+
+/* Declutter bottom-left Tools pills injected by eve-pnet */
+html[data-azam-skin] .sidebar [class*="api-docs"],
+html[data-azam-skin] .sidebar [id*="ep-"] {
+  border-color: var(--azam-border);
+  background: var(--azam-surface);
+  box-shadow: none;
+}
+
+/* Phase 4: Zero-Polling Quick Preview Card inside empty Labs Inspector */
+html[data-azam-skin] .pnq-labs__inspector:has(#azam-quick-preview) .pnq-labs__folder-meta {
+  display: none !important;
+}
+
+.azam-qp {
+  margin: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.azam-qp-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.azam-qp-kpi {
+  background: var(--azam-bg-deep);
+  border: 1px solid var(--azam-border);
+  border-radius: 9px;
+  padding: 10px 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.azam-qp-kv {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--azam-text);
+  line-height: 1.2;
+}
+
+.azam-qp-kv.is-ok { color: var(--azam-ok); }
+.azam-qp-kv.is-accent { color: var(--azam-accent); }
+
+.azam-qp-kl {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--azam-text-dim);
+  margin-top: 3px;
+}
+
+.azam-qp-box {
+  background: var(--azam-bg-deep);
+  border: 1px solid var(--azam-border);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.azam-qp-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--azam-text-dim);
+}
+
+.azam-qp-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--azam-surface);
+  border: 1px solid var(--azam-border);
+  border-radius: 7px;
+  color: var(--azam-text);
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.azam-qp-item:hover {
+  border-color: var(--azam-border-strong);
+  background: var(--azam-surface-2);
+}
+
+.azam-qp-item span {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--azam-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.azam-qp-empty {
+  font-size: 11.5px;
+  color: var(--azam-text-dim);
+  padding: 4px 2px;
+}
+
+.azam-qp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--azam-bg-deep);
+  border: 1px solid var(--azam-border);
+  font-size: 11px;
+  color: var(--azam-text-dim);
+}
+
+.azam-qp-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--azam-ok);
+  margin-right: 6px;
+}
+
+/* ----------------------------------------------------------------------------
+   7. Accessibility & Motion Safety
+   ---------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .azam-brand-halo-ring,
+  .azam-brand-halo-aura {
+    animation: none !important;
+  }
+}

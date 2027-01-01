@@ -1,0 +1,15 @@
+---
+namespace: pnetlab
+name: core
+version: 2.1.4
+readme: README.md
+authors:
+  - PNetLab eve-pnet Team
+description: Ansible collection and dynamic inventory for PNetLab Unified REST API v2 (incl. Wireless 2.0 & NetEm).
+license:
+  - GPL-3.0-or-later
+tags:
+  - networking
+  - pnetlab
+  - wireless
+  - lab

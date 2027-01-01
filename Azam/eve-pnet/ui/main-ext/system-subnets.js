@@ -1,0 +1,140 @@
+// GAP-06: nat0 Subnet Customization + Route Collision Scanner + 60s Confirm
+// (PNETLab 8.4.6 natively manages docker_net / wg_net in System Settings.)
+import { apiJSON, createModal } from '/ext/loader.js?v=evepnet201';
+
+let mountedBtn = false;
+
+export function mountSystemSubnets() {
+  if (mountedBtn) return;
+  mountedBtn = true;
+  const bar = document.getElementById('eve-pnet-main-pill') || (() => {
+    const b = document.createElement('div');
+    b.id = 'eve-pnet-main-pill';
+    b.className = 'ep-pillbar';
+    document.body.appendChild(b);
+    return b;
+  })();
+  const btn = document.createElement('button');
+  btn.className = 'ep-btn ep-btn-primary';
+  btn.dataset.epRoute = 'system';
+  btn.textContent = 'nat0 & Collision Scan';
+  btn.onclick = openSubnetsModal;
+  bar.appendChild(btn);
+}
+
+async function openSubnetsModal() {
+  const { body } = createModal('nat0 Cloud Subnet & Route Collision Scanner (8.4.6)');
+  const card = document.createElement('div');
+  card.className = 'ep-card';
+  card.innerHTML = `
+    <div style="font-size:11px;opacity:0.85;margin-bottom:8px">
+      Note: PNETLab 8.4.6 natively manages <code>docker_net</code> and <code>wg_net</code> in System Settings.
+      Use this tool for <code>nat0</code> customization and cross-interface route collision checks.
+    </div>
+    <div class="ep-grid ep-grid-2">
+      <div><label>nat0 Cloud Subnet CIDR</label><input id="ep-sub-nat0" class="ep-input" placeholder="10.0.137.0/24"></div>
+      <div><label>nat0 DHCP DNS Server</label><input id="ep-sub-dns" class="ep-input" placeholder="8.8.8.8"></div>
+      <div style="grid-column:span 2"><label>Satellite IPs (comma-sep collision check)</label><input id="ep-sub-sats" class="ep-input" placeholder="192.168.1.31,192.168.1.32"></div>
+    </div>
+    <div class="ep-row" style="margin-top:10px">
+      <button id="ep-sub-scan" class="ep-btn">Scan Route Collisions</button>
+      <button id="ep-sub-apply" class="ep-btn ep-btn-primary">Apply nat0 Subnet (60s Safety Timer)</button>
+      <button id="ep-sub-confirm" class="ep-btn ep-btn-warn" style="display:none">Confirm Connectivity (Cancel Revert)</button>
+    </div>
+    <pre id="ep-sub-out" style="font-size:11px;margin-top:8px;white-space:pre-wrap"></pre>
+  `;
+  body.appendChild(card);
+
+  const out = card.querySelector('#ep-sub-out');
+  try {
+    const resp = await apiJSON('/api/ext/subnets');
+    const s = (resp.data && resp.data.subnets) || {};
+    card.querySelector('#ep-sub-nat0').value = s.nat0_cidr || '10.0.137.0/24';
+    card.querySelector('#ep-sub-dns').value = s.nat0_dns || '8.8.8.8';
+    card.querySelector('#ep-sub-sats').value = (s.satellite_ips || []).join(',');
+    out.textContent = 'Host Routes Snapshot:\n' + JSON.stringify(resp.data.routes, null, 2);
+    if (!card.querySelector('#ep-sub-sats').value.trim()) {
+      apiJSON('/cluster/api.php?action=status').then((cl) => {
+        if (!cl || card.querySelector('#ep-sub-sats').value.trim()) return;
+        const sats = (cl.satellites || (cl.data && cl.data.satellites) || [])
+          .filter((x) => Number(x.host_status) === 1 && x.host_ip)
+          .map((x) => x.host_ip);
+        if (sats.length) card.querySelector('#ep-sub-sats').value = sats.join(',');
+      }).catch(() => {});
+    }
+  } catch (e) {
+    out.textContent = e.message;
+  }
+
+  const readForm = () => ({
+    nat0_cidr: card.querySelector('#ep-sub-nat0').value.trim(),
+    nat0_dns: card.querySelector('#ep-sub-dns').value.trim(),
+    satellite_ips: card.querySelector('#ep-sub-sats').value.split(',').map((x) => x.trim()).filter(Boolean),
+  });
+
+  card.querySelector('#ep-sub-scan').onclick = async () => {
+    const payload = readForm();
+    if (!payload.nat0_cidr) {
+      out.textContent = 'Enter a nat0 CIDR to scan.';
+      return;
+    }
+    try {
+      const r = await apiJSON('/api/ext/subnets/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cidr: payload.nat0_cidr, ignore: 'nat0' }),
+      });
+      out.textContent = JSON.stringify(r.data, null, 2);
+    } catch (e) {
+      out.textContent = 'Scan error: ' + e.message;
+    }
+  };
+
+  let revertTimer = null;
+  const startCountdown = () => {
+    clearInterval(revertTimer);
+    let left = 60;
+    const btn = card.querySelector('#ep-sub-confirm');
+    btn.style.display = 'inline-block';
+    btn.textContent = `Confirm Connectivity (Revert in ${left}s)`;
+    revertTimer = setInterval(() => {
+      left -= 1;
+      if (!document.body.contains(btn) || left <= 0) {
+        clearInterval(revertTimer);
+        if (left <= 0) { btn.style.display = 'none'; out.textContent = '60s safety window elapsed (auto-reverted if unconfirmed).'; }
+        return;
+      }
+      btn.textContent = `Confirm Connectivity (Revert in ${left}s)`;
+    }, 1000);
+  };
+
+  card.querySelector('#ep-sub-apply').onclick = async () => {
+    const payload = readForm();
+    if (!/^\d{1,3}(?:\.\d{1,3}){3}\/\d{1,2}$/.test(payload.nat0_cidr)) {
+      out.textContent = 'Invalid nat0 CIDR (expected e.g. 10.0.137.0/24).';
+      return;
+    }
+    try {
+      const r = await apiJSON('/api/ext/subnets/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      out.textContent = 'Applied cleanly! Click Confirm within 60s to keep:\n' + JSON.stringify(r.data, null, 2);
+      startCountdown();
+    } catch (e) {
+      out.textContent = 'Blocked / Error: ' + e.message;
+    }
+  };
+
+  card.querySelector('#ep-sub-confirm').onclick = async () => {
+    try {
+      await apiJSON('/api/ext/subnets/confirm', { method: 'POST', body: '{}' });
+      clearInterval(revertTimer);
+      out.textContent = 'Confirmed! 60s dead-man revert timer cancelled.';
+      card.querySelector('#ep-sub-confirm').style.display = 'none';
+    } catch (e) {
+      out.textContent = 'Confirm error (timer still running): ' + e.message;
+    }
+  };
+}

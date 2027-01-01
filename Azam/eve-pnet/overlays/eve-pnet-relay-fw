@@ -1,0 +1,32 @@
+#!/usr/bin/env sh
+# Idempotent per-peer /32 TCP 9055 rule for AZAM-INPUT (persists across reboots via pnet-airmesh.service).
+set -eu
+
+ENV_FILE="/etc/eve-pnet/airmesh-relay.env"
+if [ -f "$ENV_FILE" ]; then
+    # shellcheck disable=SC1090
+    . "$ENV_FILE"
+fi
+
+PEERS="${AIRMESH_RELAY_PEERS:-}"
+[ -z "$PEERS" ] && exit 0
+command -v iptables >/dev/null 2>&1 || exit 0
+iptables -L AZAM-INPUT -n >/dev/null 2>&1 || exit 0
+
+OLD_IFS="$IFS"
+IFS=','
+for entry in $PEERS; do
+    ip="${entry%:*}"
+    ip="$(printf '%s' "$ip" | tr -d '[:space:]')"
+    # Strict IPv4 check (reject wildcards, CIDRs, or shell metacharacters).
+    case "$ip" in
+        ''|*[!0-9.]*) continue ;;
+    esac
+    if printf '%s\n' "$ip" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$'; then
+        if ! iptables -C AZAM-INPUT -s "${ip}/32" -p tcp --dport 9055 -j ACCEPT 2>/dev/null; then
+            iptables -I AZAM-INPUT 1 -s "${ip}/32" -p tcp --dport 9055 -j ACCEPT
+        fi
+    fi
+done
+IFS="$OLD_IFS"
+exit 0

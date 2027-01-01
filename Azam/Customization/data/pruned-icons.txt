@@ -1,0 +1,408 @@
+# Exact icon filenames approved for removal from /opt/unetlab/html/images/icons/
+# Pass 1 (icon_cleanup_plan.md) + Pass 2 Phase A1 (icon_pass2_plan.md); mono-dark/ & templates untouched
+100baseT Blue.png
+100baseT Green.png
+100baseT Red.png
+100baseT Yellow.png
+6500 VSS.png
+ACE.png
+ACS.png
+APIC-Controller-Red.png
+ASA 5500.png
+ASA-Red (2).png
+ASA.png
+ASA2.png
+ATA Blue.png
+ATA Green.png
+ATA Red.png
+ATA Yellow.png
+ATM Blue.png
+ATM Green.png
+ATM Red.png
+ATM Yellow.png
+Aazm-Basha-3.png
+Access_point.png
+AppNav.png
+Arch_63_Access Switch.png
+Arch_63_Actuator.png
+Arch_63_Adaptive Security Appliance.png
+Arch_63_Application Workspace.png
+Arch_63_Application Workspace_BLANK.png
+Arch_63_Automated System.png
+Arch_63_Blade Server.png
+Arch_63_Catalyst Data Center Switch.png
+Arch_63_Cell Tower_Optn1.png
+Arch_63_Cell Tower_Optn2.png
+Arch_63_Cisco Appliance.png
+Arch_63_Cloud Security.png
+Arch_63_Core Switch.png
+Arch_63_Corporate Device.png
+Arch_63_Corporate Wireless Device.png
+Arch_63_DDOS Protection Appliance.png
+Arch_63_Distribution Switch.png
+Arch_63_Email Security.png
+Arch_63_Endpoint Concentrator.png
+Arch_63_Environmental Controls.png
+Arch_63_Fabric Switch.png
+Arch_63_Firepower Appliance.png
+Arch_63_Firepower Appliance_BLANK.png
+Arch_63_Firepower Management Center.png
+Arch_63_Firepower Management Center_BLANK.png
+Arch_63_Firewall.png
+Arch_63_Flow Connector.png
+Arch_63_Flow Sensor.png
+Arch_63_Generic Appliance.png
+Arch_63_Identity Directory.png
+Arch_63_Intrusion Prevention.png
+Arch_63_Leaf Switch.png
+Arch_63_Load Balancer.png
+Arch_63_Log Collector.png
+Arch_63_MDM Appliance.png
+Arch_63_Management Console.png
+Arch_63_Mobile.png
+Arch_63_Monitoring.png
+Arch_63_NTP.png
+Arch_63_Nexus 1kv.png
+Arch_63_Nexus Data Center Switch.png
+Arch_63_Nexus Fabric Switch.png
+Arch_63_Nexus Switch.png
+Arch_63_Phone.png
+Arch_63_Policy.png
+Arch_63_Posture Assessment.png
+Arch_63_Radware Appliance.png
+Arch_63_Router.png
+Arch_63_SD Controller.png
+Arch_63_SD WAN.png
+Arch_63_SIEM.png
+Arch_63_Sandbox Appliance.png
+Arch_63_Secure DNS.png
+Arch_63_Secure Server.png
+Arch_63_Secure X.png
+Arch_63_Sensor.png
+Arch_63_Server.png
+Arch_63_Spine Switch.png
+Arch_63_Storage.png
+Arch_63_Switch.png
+Arch_63_TLS Appliance.png
+Arch_63_Tetration.png
+Arch_63_UDP Director.png
+Arch_63_VPN Concentrator.png
+Arch_63_Vehicle_Commercial.png
+Arch_63_Vehicle_Consumer.png
+Arch_63_Vehicle_Flight.png
+Arch_63_Video Endpoint.png
+Arch_63_Vulnerability Management.png
+Arch_63_Web App Firewall.png
+Arch_63_Web Filtering.png
+Arch_63_Web Security.png
+Arch_63_Wide Area Application Engine.png
+Arch_63_Wireless Access Point.png
+Arch_63_Wireless Controller.png
+Arch_63_Wireless LAN Controller.png
+Bed with Patient (side view).png
+Bed with Patient (top view).png
+Bed without Patient (side view).png
+Bed without Patient (top view).png
+Blade Server (color).png
+Blade Server (subdued).png
+CUBE.png
+CUCM-1.png
+CUCM-Black.png
+CUCM-Blue.png
+CUCM-Green.png
+CUCM-Red.png
+CUCM1.png
+Call-Manager-Black.png
+Call-Manager-Blue.png
+Call-Manager-Green.png
+Call-Manager-Red.png
+Capability_16_Device Profiling.png
+Capability_16_Device Trajectory.png
+Capability_16_Email Encryption.png
+Capability_16_Email Security.png
+Capability_16_Federation.png
+Capability_16_Guard.png
+Capability_16_HVAC.png
+Capability_16_Host Context.png
+Capability_43_API Interface.png
+Capability_43_Analysis_Correlation.png
+Capability_43_Anomaly Detection.png
+Capability_43_AntiMalware.png
+Capability_43_AntiSpam.png
+Capability_43_AntiVirus.png
+Capability_43_App Visibility Control.png
+Capability_43_Block.png
+Capability_43_Cage.png
+Capability_43_Central Management.png
+Capability_43_Certificate Authority.png
+Capability_43_Certificate Services.png
+Capability_43_ClientBased Security.png
+Capability_43_Cloud Access Security Broker_CASB.png
+Capability_43_Cloud Security.png
+Capability_43_Conduit.png
+Capability_43_Conference Bridge.png
+Capability_43_DNS Security.png
+Capability_43_Data Integrity.png
+Capability_43_Data Loss Prevention.png
+Capability_43_Database.png
+Capability_43_Device Encryption.png
+Capability_43_Device Profiling.png
+Capability_43_Device Trajectory.png
+Capability_43_Disk Encryption.png
+Capability_43_Distributed Denial of Service Protection.png
+Capability_43_Email Encryption.png
+Capability_43_Email Security.png
+Capability_43_FSO.png
+Capability_43_Fabric Switching.png
+Capability_43_Federation.png
+Capability_43_Fence.png
+Capability_43_File Trajectory.png
+Capability_43_Firewall Virtual.png
+Capability_43_Firewall.png
+Capability_43_Flow Analytics.png
+Capability_43_Guard.png
+Capability_43_HVAC.png
+Capability_43_Host Context.png
+Capability_43_Identity.png
+Capability_43_Intrusion Detection.png
+Capability_43_Intrusion Prevention.png
+Capability_43_L2 Switching.png
+Capability_43_L2 Switching_Virtual.png
+Capability_43_L2-L3 Network.png
+Capability_43_L2-L3 Network_Virtual.png
+Capability_43_L3 Switching.png
+Capability_43_Load Balancer.png
+Capability_43_Logging_Reporting.png
+Capability_43_Malware Sandbox.png
+Capability_43_Microsegmentation.png
+Capability_43_Mobile Device Management.png
+Capability_43_Monitoring.png
+Capability_43_Multi-Factor Authentication.png
+Capability_43_Name Resolution.png
+Capability_43_Network Anti Malware.png
+Capability_43_PPE.png
+Capability_43_Policy Configuration.png
+Capability_43_Posture Assessment.png
+Capability_43_Quarantine.png
+Capability_43_Remediate.png
+Capability_43_Remote Access.png
+Capability_43_RoomAccess.png
+Capability_43_Routing.png
+Capability_43_SOAR_XDR.png
+Capability_43_Secure API Gateway.png
+Capability_43_Secure File Share.png
+Capability_43_Secure X.png
+Capability_43_ServerBased Security.png
+Capability_43_Storage.png
+Capability_43_Switch.png
+Capability_43_TLS Offload.png
+Capability_43_Tagging.png
+Capability_43_Threat Intelligence.png
+Capability_43_Time Synchronization.png
+Capability_43_USB-Security.png
+Capability_43_User.png
+Capability_43_VDC_VPC_OTV_Microsegmentation.png
+Capability_43_VPN Concentrator.png
+Capability_43_Video.png
+Capability_43_VideoCamera.png
+Capability_43_Virtual Private Network.png
+Capability_43_Virtualized Capabilities.png
+Capability_43_Voice.png
+Capability_43_Vulnerability Management.png
+Capability_43_Web Application Firewall.png
+Capability_43_Web Reputation Filtering_DCS.png
+Capability_43_Web Security.png
+Capability_43_Wireless Connection.png
+Capability_43_Wireless Intrusion Detection System.png
+Capability_43_Wireless Intrusion Prevention System.png
+Capability_43_Wireless Rogue Detection.png
+Cisco ACS-1.png
+Cisco Services Ready Engine.png
+Cisco Unified Presence Server.png
+Clinic.png
+Cloud.png
+Cube.png
+Desktop-1.png
+Desktop2.png
+Desktop_Win.png
+Dynamips-1.png
+EVE-NG-ASA-Blue.png
+EVE-NG-ASA-Red.png
+EVE-NG-CUCM-Black.png
+EVE-NG-CUCM-Blue.png
+EVE-NG-CUCM-Green.png
+EVE-NG-CUCM-Red.png
+EVE-NG-Call-Manager-Black.png
+EVE-NG-Call-Manager-Blue.png
+EVE-NG-Call-Manager-Green.png
+EVE-NG-Call-Manager-Red.png
+EVE-NG-F.I-Black.png
+EVE-NG-F.I-Blue.png
+EVE-NG-F.I-Green.png
+EVE-NG-F.I-Red.png
+EVE-NG-L3-Switch-Black.png
+EVE-NG-L3-Switch-Green.png
+EVE-NG-L3-Switch-Red.png
+EVE-NG-N2K-Black.png
+EVE-NG-N2K-Blue.png
+EVE-NG-N2K-Green.png
+EVE-NG-N2K-Red.png
+EVE-NG-N5K-Black.png
+EVE-NG-N5K-Blue.png
+EVE-NG-N5K-Green.png
+EVE-NG-N5K-Red.png
+EVE-NG-N7K-Blue.png
+EVE-NG-N7K-Green.png
+EVE-NG-N7K-Red.png
+EVE-NG-NAC-Blue.png
+EVE-NG-NAC-Green.png
+EVE-NG-NAC-Red.png
+EVE-NG-Router-Black.png
+EVE-NG-Router-Blue.png
+EVE-NG-Router-Green.png
+EVE-NG-Router-Red.png
+EVE-NG-Switch-Black.png
+EVE-NG-Switch-Blue.png
+EVE-NG-Switch-Green.png
+EVE-NG-Switch-Red.png
+EVE-NG-WLC-Black.png
+EVE-NG-WLC-Blue.png
+EVE-NG-WLC-Green.png
+EVE-NG-WLC-Red.png
+EVE-NG-vSmart-Controller.png
+EVE-NG.png
+F5.png
+Firewall3 (2).png
+Flat-AP1-Mono.svg
+Flat-AP1.svg
+Flat-AP2.svg
+Flat-ASA-Mono.svg
+Flat-ASA.svg
+Flat-Access-Point-Mono.svg
+Flat-Access-Point.svg
+Flat-Alpine-Mono.svg
+Flat-Alpine.svg
+Flat-Box-Mono.svg
+Flat-Box.svg
+Flat-Cloud-Mono.svg
+Flat-Cloud.svg
+Flat-Firewall-Mono.svg
+Flat-Firewall.svg
+Flat-Generic-Mono.svg
+Flat-Generic.svg
+Flat-Host-Mono.svg
+Flat-Host.svg
+Flat-N9K-ACI-Mono.svg
+Flat-N9K-ACI.svg
+Flat-Puck-Mono.svg
+Flat-Puck.svg
+Flat-Router-Mono.svg
+Flat-Router.svg
+Flat-Server-Mono.svg
+Flat-Server.svg
+Flat-Switch-Mono.svg
+Flat-Switch.svg
+Flat-Unknown-Mono.svg
+Flat-Unknown.svg
+Flat-VM-Mono.svg
+Flat-VM.svg
+Flat-WLC.svg
+Flat-Wireless-Client.svg
+Flat-vBond.svg
+Flat-vEdge.svg
+Flat-vManage.svg
+Flat-vSmart.svg
+FortinetFirewall3.png
+Frame Relay-1.png
+Frame Relay.png
+HUB-1.png
+HUB.png
+Hillstone.png
+Hub-new.svg
+JunosSpace-1.png
+MeetingPlace Express.png
+NAC Appliance.png
+Nexus 1010.png
+Nexus7K2.png
+NexusK5-1.png
+NexusK5.png
+Router-2.png
+Router-2D-Gen-Dark-S - Copy.svg
+Router2.png
+Router3.png
+SROS-1.png
+Secure MARS.png
+Switch Blue.png
+Switch Green.png
+Switch L3-1.png
+Switch L3.svg
+Switch Red.png
+Switch Yellow.png
+Switch-1.png
+Switch-2D-HUB-Dark-S.svg
+Switch-2D-HUB-White-S.svg
+Switch-3D-L3-S.svg
+Switch-Blue.png
+Switch10.png
+Switch2.png
+Switch6.png
+Threat_54_Advanced Threat.png
+Threat_54_BYOD Theat.png
+Threat_54_Botnets DDOS.png
+Threat_54_C2 Sites.png
+Threat_54_Empty Threat.png
+Threat_54_Exfiltration.png
+Threat_54_Exploit Redirection.png
+Threat_54_Malicious Device.png
+Threat_54_Malicious Insider_1.png
+Threat_54_Malicious Insider_2.png
+Threat_54_Malware.png
+Threat_54_Man In The Middle.png
+Threat_54_Phish Link.png
+Threat_54_Phishing.png
+Threat_54_Rogue.png
+Threat_54_Social Engineering_1.png
+Threat_54_Social Engineering_2.png
+Threat_54_Social Engineering_3.png
+Threat_54_Social Engineering_4 .png
+Threat_54_Spying.png
+Threat_54_Unwitting Threat Actor.png
+Threat_54_Virus.png
+VPN Concentrator.png
+Wireless Bridge.png
+Workstation on Wheels.png
+Xray Workstation.png
+Xray.png
+Zabbix.png
+b-Hub.svg
+blue-Hub.svg
+c_camera_blue.png
+c_camera_dome_blue.png
+c_cog_blue.png
+c_communications_blue.png
+c_dslam_blue.png
+c_grid2_blue.png
+c_grid_blue.png
+c_hub_blue.png
+c_inspect_blue.png
+c_interconnect_blue.png
+c_isdn_blue.png
+c_ldap_blue.png
+c_link_blue.png
+c_printer_blue.png
+c_rj45_blue.png
+c_satellite_blue.png
+c_scull_blue.png
+c_shield.png
+c_switch_blue.png
+c_switch_multilayer_blue.png
+c_tree_blue.png
+eve-ng.png
+hub.svg
+mainframe.png
+switch L2.png
+switch-2.png
+vLB-1.png
+vWLC.png
+w-Hub.svg
+Cloud-1.png

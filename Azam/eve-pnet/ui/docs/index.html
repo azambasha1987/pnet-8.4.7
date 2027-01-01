@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" data-ep-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PNetLab Unified REST API v2 — OpenAPI 3.1 Explorer</title>
+  <link rel="stylesheet" href="/ext/ext.css?v=evepnet201">
+  <link rel="stylesheet" href="/ext/docs/openapi-ui.css?v=evepnet201">
+</head>
+<body class="ep-docs-body">
+  <header class="ep-docs-header">
+    <div>
+      <h1>PNetLab Unified REST API v2</h1>
+      <p id="ep-docs-meta">Loading offline OpenAPI 3.1 specification…</p>
+    </div>
+    <div class="ep-docs-controls">
+      <input id="ep-docs-token" class="ep-input" type="password" placeholder="Bearer pnl_pat_… (optional)">
+      <a class="ep-btn" href="/api/v2/openapi.json" target="_blank" rel="noopener">JSON</a>
+      <a class="ep-btn" href="/ext/sdk/" target="_blank" rel="noopener">SDK &amp; CI</a>
+      <button id="ep-docs-theme" class="ep-btn" type="button">Theme</button>
+    </div>
+  </header>
+  <div class="ep-docs-layout">
+    <aside class="ep-docs-sidebar">
+      <input id="ep-docs-search" class="ep-input" type="search" placeholder="Filter endpoints, tags, scopes…">
+      <div id="ep-docs-tags" class="ep-docs-tags"></div>
+      <nav id="ep-docs-list" class="ep-docs-list"></nav>
+    </aside>
+    <main id="ep-docs-detail" class="ep-docs-detail">
+      <p class="ep-docs-muted">Select an endpoint on the left to inspect scope requirements, try it live, or copy client snippets.</p>
+    </main>
+  </div>
+  <script type="module" src="/ext/docs/openapi-ui.js?v=evepnet201"></script>
+</body>
+</html>

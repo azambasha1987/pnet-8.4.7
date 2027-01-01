@@ -1,0 +1,29 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Temporary patch backups, logs & scratch artifacts
+*.orig
+*.rej
+*.log
+*.tmp
+*.bak
+*.bak-*
+*.bundle
+scratch/
+.pytest_cache/
+test-results/
+coverage/
+
+# Generated offline SDK download copy (sourced from Azam/eve-pnet/bin/pnetctl)
+Azam/eve-pnet/ui/sdk/pnetctl-linux-amd64
+
+# OS generated files
+Thumbs.db
+ehthumbs.db
+[Dd]esktop.ini
+.DS_Store
+
+# Staging build directories
+dist/

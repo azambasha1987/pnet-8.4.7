@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none">
+  <g transform="translate(64 64) scale(0.9) translate(-64 -64)"><rect x="18" y="18" width="92" height="92" rx="16" fill="#334155" stroke="#FFFFFF" stroke-width="3" /><rect x="21.5" y="21.5" width="85" height="85" rx="13" fill="none" stroke="rgba(255, 255, 255, 0.25)" stroke-width="1.2" /><g>
+              <line x1="56" y1="45" x2="39" y2="45" stroke="#F8FAFC" stroke-width="4.5" stroke-linecap="butt" />
+              <polygon points="28,45 40,37 40,53" fill="#F8FAFC" />
+              <line x1="72" y1="45" x2="89" y2="45" stroke="#F8FAFC" stroke-width="4.5" stroke-linecap="butt" />
+              <polygon points="100,45 88,37 88,53" fill="#F8FAFC" />
+              <line x1="30" y1="83" x2="47" y2="83" stroke="#F8FAFC" stroke-width="4.5" stroke-linecap="butt" />
+              <polygon points="58,83 46,75 46,91" fill="#F8FAFC" />
+              <line x1="98" y1="83" x2="81" y2="83" stroke="#F8FAFC" stroke-width="4.5" stroke-linecap="butt" />
+              <polygon points="70,83 82,75 82,91" fill="#F8FAFC" />
+            </g>
+  </g>
+</svg>

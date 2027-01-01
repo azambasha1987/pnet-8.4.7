@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:ns1="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" version="1.1" width="64px" height="64px" viewBox="-0.5 -0.5 63.999996 63.999996" id="svg2">
+  <ns1:namedview id="namedview2" pagecolor="#ffffff" bordercolor="#000000" borderopacity="0.25" />
+  <defs id="defs1" />
+  <g id="g1" transform="matrix(1.2899718,0,0,1.2899718,-0.74929943,-1.17499)" style="display:inline;stroke-width:0.775211">
+    <circle cx="25.000002" cy="25.330002" fill="#3c708a" stroke="none" pointer-events="all" id="ellipse1-0" r="24.031532" style="display:inline;fill:#00cbef;fill-opacity:1;stroke:#808080;stroke-width:1.55042;stroke-dasharray:none;stroke-opacity:1" />
+    <path id="path1" d="m 25,9.0096874 c -7.97,0 -14.609063,5.7312496 -16.0390625,13.2812496 H 4.25 v 6.078125 H 8.9609375 C 10.390937,35.919062 17.03,41.650312 25,41.650312 c 7.96,0 14.609062,-5.73125 16.039062,-13.28125 H 45.75 V 22.290937 H 41.039062 C 39.609063,14.740937 32.97,9.0096874 25,9.0096874 Z m 0,1.7695316 c 7,0 12.830469,4.931718 14.230469,11.511718 h -6.060547 v 6.078125 h 6.060547 C 37.830469,34.949062 32,39.880781 25,39.880781 c -7,0 -12.830469,-4.931719 -14.230469,-11.511719 h 6.060547 V 22.290937 H 10.769531 C 12.169531,15.710937 18,10.779219 25,10.779219 Z" style="opacity:0.7;fill:#ffffff;fill-opacity:1;stroke-width:0.775211" />
+  </g>
+  <rect style="opacity:1;fill:#ffffff;stroke:none;stroke-width:0.0999999;stroke-linecap:round;fill-opacity:1" id="rect1" width="16.227945" height="7.840611" x="4.7330804" y="27.579689" />
+  <rect style="opacity:1;fill:#ffffff;stroke:none;stroke-width:0.0999999;stroke-linecap:round;fill-opacity:1" id="rect2" width="16.227945" height="7.840611" x="42.03896" y="27.579689" />
+</svg>

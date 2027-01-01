@@ -1,0 +1,199 @@
+#!/bin/sh
+# pnet-nsenter-wrapper — PNetLab nsenter wrapper for Bug 19
+# Fixes:
+#  1. Docker bridge `eth0` collision in guestNameFree (`ip link set dev eth0 name mgmt*`):
+#     brings UP `eth0` down before rename (avoiding EBUSY/File exists), then restores UP state on the renamed interface.
+#  2. Minimal container `iproute2` dependency when entering mount+net namespaces (`-m -n`):
+#     falls back to network-ns-only (`-n`, using host /usr/sbin/ip) if container rootfs lacks `ip`.
+# Marker: _PNET_NSENTER_WRAPPED=1
+
+set -eu
+
+SELF_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+SELF_NAME=$(basename -- "$0")
+
+if [ "${_PNET_NSENTER_WRAPPED:-0}" = "1" ]; then
+    REAL_NSENTER="${SELF_DIR}/${SELF_NAME}.real"
+    [ -x "$REAL_NSENTER" ] || REAL_NSENTER="/usr/bin/nsenter.real"
+    exec "$REAL_NSENTER" "$@"
+fi
+export _PNET_NSENTER_WRAPPED=1
+
+REAL_NSENTER="${SELF_DIR}/${SELF_NAME}.real"
+if [ ! -x "$REAL_NSENTER" ]; then
+    REAL_NSENTER="/usr/bin/nsenter.real"
+fi
+if [ ! -x "$REAL_NSENTER" ]; then
+    echo "pnet-nsenter-wrapper: real nsenter binary not found at $REAL_NSENTER" >&2
+    exit 127
+fi
+
+# Parse target PID, net/mount flags, and trailing command without bash arrays.
+TARGET_PID=""
+HAS_MOUNT=0
+HAS_NET=0
+EXPECT_ARG=""
+CMD_IDX=0
+IDX=0
+for ARG in "$@"; do
+    IDX=$((IDX + 1))
+    if [ -n "$EXPECT_ARG" ]; then
+        if [ "$EXPECT_ARG" = "t" ]; then
+            TARGET_PID="$ARG"
+        fi
+        EXPECT_ARG=""
+        continue
+    fi
+    case "$ARG" in
+        -t|--target)
+            EXPECT_ARG="t"
+            ;;
+        -t*)
+            TARGET_PID="${ARG#-t}"
+            ;;
+        --target=*)
+            TARGET_PID="${ARG#--target=}"
+            ;;
+        -m|--mount|--mount=*)
+            HAS_MOUNT=1
+            ;;
+        -n|--net|--net=*)
+            HAS_NET=1
+            ;;
+        -r|-w|-G|-S|-R|-Z|--root|--wd|--setuid|--setgid|--root-dir|--context)
+            EXPECT_ARG="other"
+            ;;
+        --)
+            CMD_IDX=$((IDX + 1))
+            break
+            ;;
+        --*)
+            ;;
+        -u|-U|-i|-p|-C|-F)
+            ;;
+        -*)
+            case "$ARG" in
+                *m*) HAS_MOUNT=1 ;;
+            esac
+            case "$ARG" in
+                *n*) HAS_NET=1 ;;
+            esac
+            ;;
+        *)
+            CMD_IDX=$IDX
+            break
+            ;;
+    esac
+done
+
+# Inspect trailing command tokens (if present)
+CMD_STR=""
+CMD_BIN=""
+if [ "$CMD_IDX" -gt 0 ]; then
+    I=0
+    for ARG in "$@"; do
+        I=$((I + 1))
+        [ "$I" -lt "$CMD_IDX" ] && continue
+        if [ -z "$CMD_BIN" ]; then
+            CMD_BIN="$ARG"
+        fi
+        if [ -z "$CMD_STR" ]; then
+            CMD_STR="$ARG"
+        else
+            CMD_STR="$CMD_STR $ARG"
+        fi
+    done
+fi
+
+# Fix 2 first: Minimal container missing `ip` when nsenter enters mount + net namespace (`-m -n`).
+# Rebuilds argv strictly before CMD_IDX/`--`, stripping `m` ONLY for direct `ip` argv (never arbitrary `sh -c`).
+if [ -n "$TARGET_PID" ] && [ "$HAS_MOUNT" -eq 1 ] && [ "$HAS_NET" -eq 1 ]; then
+    _STRIP_MNT=0
+    case "$(basename -- "$CMD_BIN" 2>/dev/null || echo "$CMD_BIN")" in
+        ip|ip.real)
+            _STRIP_MNT=1
+            ;;
+    esac
+    if [ "$_STRIP_MNT" -eq 1 ] && [ -d "/proc/$TARGET_PID/root" ] \
+       && [ ! -x "/proc/$TARGET_PID/root/sbin/ip" ] \
+       && [ ! -x "/proc/$TARGET_PID/root/usr/sbin/ip" ] \
+       && [ ! -x "/proc/$TARGET_PID/root/bin/ip" ] \
+       && [ ! -x "/proc/$TARGET_PID/root/usr/bin/ip" ]; then
+        TOTAL=$#
+        I=0
+        IN_CMD=0
+        EXP_NEXT=0
+        OPT_STOP=$((CMD_IDX > 0 ? CMD_IDX : TOTAL + 1))
+        while [ "$I" -lt "$TOTAL" ]; do
+            I=$((I + 1))
+            CUR="$1"
+            shift
+            if [ "$IN_CMD" -eq 0 ] && [ "$I" -lt "$OPT_STOP" ]; then
+                if [ "$EXP_NEXT" -eq 1 ]; then
+                    EXP_NEXT=0
+                    set -- "$@" "$CUR"
+                    continue
+                fi
+                case "$CUR" in
+                    --)
+                        IN_CMD=1
+                        set -- "$@" "$CUR"
+                        ;;
+                    -t|-S|-G|-r|-w|-R|-Z|--target|--setuid|--setgid|--root|--wd|--root-dir|--context)
+                        EXP_NEXT=1
+                        set -- "$@" "$CUR"
+                        ;;
+                    -m|--mount|--mount=*)
+                        ;;
+                    -[!-]*m*)
+                        case "$CUR" in
+                            -t?*|-S?*|-G?*|-r?*|-w?*|-R?*|-Z?*)
+                                set -- "$@" "$CUR"
+                                ;;
+                            *)
+                                STRIPPED="$(printf '%s' "$CUR" | tr -d 'm')"
+                                [ "$STRIPPED" != "-" ] && set -- "$@" "$STRIPPED"
+                                ;;
+                        esac
+                        ;;
+                    *)
+                        set -- "$@" "$CUR"
+                        ;;
+                esac
+            else
+                IN_CMD=1
+                set -- "$@" "$CUR"
+            fi
+        done
+    fi
+fi
+
+# Fix 1: Handle Docker bridge `eth0` UP -> rename to `mgmt*` without EBUSY (only direct `ip link set ...` argv)
+case "$(basename -- "$CMD_BIN" 2>/dev/null || echo "$CMD_BIN")" in
+    ip|ip.real)
+        case "$CMD_STR" in
+            *"link set dev eth0 name mgmt"*|*"link set eth0 name mgmt"*)
+                if [ -n "$TARGET_PID" ] && [ "$HAS_NET" -eq 1 ]; then
+                    NEW_NAME="$(printf '%s' "$CMD_STR" | sed -nE 's/.*link[[:space:]]+set[[:space:]]+(dev[[:space:]]+)?eth0[[:space:]]+name[[:space:]]+(mgmt[A-Za-z0-9_.-]*).*/\2/p')"
+                    WAS_UP=0
+                    if "$REAL_NSENTER" -t "$TARGET_PID" -n ip link show dev eth0 2>/dev/null | grep -q '[,<]UP[,>]'; then
+                        WAS_UP=1
+                        "$REAL_NSENTER" -t "$TARGET_PID" -n ip link set dev eth0 down >/dev/null 2>&1 || true
+                    fi
+                    RC=0
+                    "$REAL_NSENTER" "$@" || RC=$?
+                    if [ "$WAS_UP" -eq 1 ]; then
+                        if [ "$RC" -eq 0 ] && [ -n "$NEW_NAME" ]; then
+                            "$REAL_NSENTER" -t "$TARGET_PID" -n ip link set dev "$NEW_NAME" up >/dev/null 2>&1 || true
+                        else
+                            "$REAL_NSENTER" -t "$TARGET_PID" -n ip link set dev eth0 up >/dev/null 2>&1 || true
+                        fi
+                    fi
+                    exit "$RC"
+                fi
+                ;;
+        esac
+        ;;
+esac
+
+exec "$REAL_NSENTER" "$@"

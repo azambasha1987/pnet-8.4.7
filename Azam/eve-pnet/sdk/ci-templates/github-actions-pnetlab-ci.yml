@@ -1,0 +1,53 @@
+# Turnkey GitHub Actions CI/CD template for PNetLab Unified REST API v2
+# Validates topology sizing -> import -> DAG staging -> assertions -> artifacts -> teardown
+name: PNetLab Lab Validation CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validate-lab:
+    runs-on: ubuntu-latest
+    env:
+      PNETLAB_URL: ${{ secrets.PNETLAB_URL }}
+      PNETLAB_TOKEN: ${{ secrets.PNETLAB_TOKEN }} # Scoped PAT v2 (preset: ci-runner)
+      LAB_SPEC: topology.pnet.yml
+      SESSION_ID: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check leaked PNetLab PATs
+        run: |
+          if command -v gitleaks >/dev/null 2>&1; then
+            gitleaks detect --config /usr/local/share/eve-pnet/gitleaks-pnetlab.toml --no-git
+          fi
+
+      - name: Verify KSM-aware lab resource sizing
+        run: |
+          pnetctl --url "$PNETLAB_URL" --token "$PNETLAB_TOKEN" lab size "$LAB_SPEC"
+
+      - name: Import lab & run assertions with JUnit XML
+        id: validate
+        run: |
+          pnetctl --url "$PNETLAB_URL" --token "$PNETLAB_TOKEN" validate \
+            --spec "$LAB_SPEC" \
+            --junit junit-pnetlab.xml
+
+      - name: Upload JUnit XML & failure diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pnetlab-ci-artifacts-${{ github.run_id }}
+          path: |
+            junit-pnetlab.xml
+            *.pcap
+            console_*.log
+          if-no-files-found: ignore
+
+      - name: Guaranteed teardown (always runs)
+        if: always()
+        run: |
+          curl -sk -X DELETE \
+            -H "Authorization: Bearer $PNETLAB_TOKEN" \
+            "$PNETLAB_URL/api/v2/sessions/$SESSION_ID/layer3_addresses" || true

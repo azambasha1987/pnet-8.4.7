@@ -1,0 +1,10 @@
+# Secret-scanning rules for PNetLab PATs v2 (pnl_pat_*)
+title = "PNetLab API Token Rules"
+
+[[rules]]
+id = "pnetlab-pat-v2"
+description = "PNetLab Long-Lived Personal Access Token (PAT v2)"
+regex = '''pnl_pat_[0-9A-Za-z]{8}_[0-9A-Za-z]{43}'''
+keywords = ["pnl_pat_"]
+entropy = 3.5
+tags = ["pnetlab", "api-token", "pat"]

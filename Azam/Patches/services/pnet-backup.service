@@ -1,0 +1,7 @@
+[Unit]
+Description=PNetLab daily DR backup (labs, WAL-safe DB, eve-pnet, branding, cluster, TLS, CA, hardening)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pnet-backup

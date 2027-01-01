@@ -1,0 +1,28 @@
+{
+  "port_kind": "single",
+  "host_id": 0,
+  "session_id": 12,
+  "node_id": 3,
+  "calls": [
+    {
+      "request": { "jsonrpc": "2.0", "id": 1, "method": "macRequest", "params": { "count": 2 } },
+      "expect_substr": "\"status\":\"success\""
+    },
+    {
+      "request": { "jsonrpc": "2.0", "id": 2, "method": "hostnameRequest", "params": {} },
+      "expect_substr": "pnet-w12-3"
+    },
+    {
+      "request": { "jsonrpc": "2.0", "id": 3, "method": "ping", "params": {} },
+      "expect_substr": "\"result\":\"success\""
+    },
+    {
+      "request": { "jsonrpc": "2.0", "id": 4, "method": "sendFrame", "params": "AAAA" },
+      "expect_substr": "\"status\":\"success\""
+    },
+    {
+      "request": { "jsonrpc": "2.0", "id": 5, "method": "wirelessStationConnected", "params": { "mac": "02:00:00:0c:03:00" } },
+      "expect_substr": "\"status\":\"success\""
+    }
+  ]
+}

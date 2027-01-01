@@ -1,0 +1,27 @@
+[Unit]
+Description=PNetLab Wireless 2.0 RF Mesh Arbiter (pnet-airmesh)
+After=network-online.target pnetlab-execd.service
+StartLimitIntervalSec=15
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=root
+Group=root
+Environment=GOMEMLIMIT=24MiB
+Environment=GOGC=25
+EnvironmentFile=-/etc/default/eve-pnet
+EnvironmentFile=-/etc/eve-pnet/airmesh-relay.env
+ExecStartPre=/usr/bin/mkdir -p /run/pnetlab
+ExecStartPre=-/usr/local/sbin/eve-pnet-relay-fw
+ExecStart=/usr/local/sbin/pnet-airmesh
+Restart=on-failure
+RestartSec=2
+MemoryHigh=36M
+MemoryMax=48M
+KillMode=mixed
+TimeoutStopSec=10
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,550 @@
+/* ============================================================================
+   Azam/Customization — Built-in Default Themes (7 Distinct Profiles) & /login/ Polish
+   Strictly scoped to html:not([data-azam-skin]) so all 7 dark Azam Studio Skins
+   remain 100% untouched. Zero edits to upstream login.css / dashboard.css.
+   Zero backdrop-filter: blur, zero workspace animations, CSP-safe.
+   ============================================================================ */
+
+/* ----------------------------------------------------------------------------
+   1. Explicit built-in profile tokens (all 7 distinct profiles + root panel sync)
+   ---------------------------------------------------------------------------- */
+
+:root:not([data-azam-skin])[data-theme-profile="light"],
+html:not([data-azam-skin]).pnq-light,
+html:not([data-azam-skin])[data-theme-profile="light"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
+html:not([data-azam-skin]).pnq-light .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
+html:not([data-azam-skin])[data-theme-profile="light"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell),
+html:not([data-azam-skin]).pnq-light :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+  --pnq-panel-bg: #ffffff;
+  --pnq-panel-fg: #0f172a;
+  --pnq-panel-border: #cbd5e1;
+  --pnq-head-bg: #f1f5f9;
+  --pnq-input-bg: #ffffff;
+  --pnq-hover-bg: #f1f5f9;
+  --pnq-fg-strong: #0f172a;
+  --pnq-fg-dim: #475569;
+  --pnq-accent: #0f766e;
+  --pnq-accent-soft: rgba(15, 118, 110, 0.14);
+  --pnq-primary-btn-bg: #0f766e;
+  --pnq-primary-btn-fg: #ffffff;
+  --pnq-primary-btn-hover-bg: #115e59;
+  color-scheme: light;
+}
+
+:root:not([data-azam-skin])[data-theme-profile="dark"],
+html:not([data-azam-skin])[data-theme-profile="dark"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
+html:not([data-azam-skin])[data-theme-profile="dark"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+  --pnq-panel-bg: #1c2822;
+  --pnq-panel-fg: #e8f0ec;
+  --pnq-panel-border: rgba(255, 255, 255, 0.16);
+  --pnq-head-bg: #16211c;
+  --pnq-input-bg: #121b17;
+  --pnq-hover-bg: #26372f;
+  --pnq-fg-strong: #f0f6f3;
+  --pnq-fg-dim: #a9bcb1;
+  --pnq-accent: #6ea8c2;
+  --pnq-accent-soft: rgba(110, 168, 194, 0.22);
+  --pnq-primary-btn-bg: #3c708a;
+  --pnq-primary-btn-fg: #ffffff;
+  --pnq-primary-btn-hover-bg: #335f74;
+  --lg-bg: #16211c;
+  --lg-bg-2: #1d2b24;
+  --lg-card: #21322b;
+  --lg-field: #2a3c34;
+  --lg-border: rgba(255, 255, 255, 0.12);
+  --lg-border-str: rgba(255, 255, 255, 0.22);
+  --lg-field-border: rgba(255, 255, 255, 0.28);
+  --lg-text: #e8f0ec;
+  --lg-text-dim: #a9bcb1;
+  --lg-accent: #3c708a;
+  --lg-accent-hov: #335f74;
+  --lg-on-accent: #ffffff;
+  --lg-danger: #f28b82;
+  --lg-danger-bg: rgba(179, 38, 30, 0.20);
+  --lg-focus-ring: rgba(60, 112, 138, 0.36);
+  color-scheme: dark;
+}
+
+:root:not([data-azam-skin])[data-theme-profile="ocean-teal"],
+html:not([data-azam-skin])[data-theme-profile="ocean-teal"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
+html:not([data-azam-skin])[data-theme-profile="ocean-teal"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+  --pnq-panel-bg: #2e3440;
+  --pnq-panel-fg: #e5e9f0;
+  --pnq-panel-border: rgba(136, 192, 208, 0.32);
+  --pnq-head-bg: #242933;
+  --pnq-input-bg: #1e222a;
+  --pnq-hover-bg: #3b4252;
+  --pnq-fg-strong: #eceff4;
+  --pnq-fg-dim: #aeb8c9;
+  --pnq-accent: #88c0d0;
+  --pnq-accent-hover: #8fbcbb;
+  --pnq-accent-soft: rgba(136, 192, 208, 0.20);
+  --pnq-primary-btn-bg: #88c0d0;
+  --pnq-primary-btn-fg: #2e3440;
+  --pnq-primary-btn-hover-bg: #8fbcbb;
+  --pnq-on-accent: #2e3440;
+  --lg-accent: #88c0d0;
+  --lg-accent-hov: #8fbcbb;
+  --lg-on-accent: #2e3440;
+  --lg-text: #e5e9f0;
+  --lg-focus-ring: rgba(136, 192, 208, 0.34);
+  color-scheme: dark;
+}
+
+:root:not([data-azam-skin])[data-theme-profile="macos-26-dark"],
+html:not([data-azam-skin])[data-theme-profile="macos-26-dark"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
+html:not([data-azam-skin])[data-theme-profile="macos-26-dark"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+  --pnq-panel-bg: #1e1f25;
+  --pnq-panel-fg: #f3f4f6;
+  --pnq-panel-border: rgba(255, 255, 255, 0.16);
+  --pnq-head-bg: #16171c;
+  --pnq-input-bg: #111216;
+  --pnq-hover-bg: #2d2e36;
+  --pnq-fg-strong: #ffffff;
+  --pnq-fg-dim: #a1a1aa;
+  --pnq-accent: #60a5fa;
+  --pnq-accent-soft: rgba(96, 165, 250, 0.20);
+  --pnq-primary-btn-bg: #2563eb;
+  --pnq-primary-btn-fg: #ffffff;
+  --pnq-primary-btn-hover-bg: #3b82f6;
+  color-scheme: dark;
+}
+
+:root:not([data-azam-skin])[data-theme-profile="solarized-light"],
+html:not([data-azam-skin])[data-theme-profile="solarized-light"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
+html:not([data-azam-skin])[data-theme-profile="solarized-light"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+  --pnq-panel-bg: #fdf6e3;
+  --pnq-panel-fg: #073642;
+  --pnq-panel-border: #d6ceb6;
+  --pnq-head-bg: #eee8d5;
+  --pnq-input-bg: #fdf6e3;
+  --pnq-hover-bg: #eee8d5;
+  --pnq-fg-strong: #002b36;
+  --pnq-fg-dim: #586e75;
+  --pnq-accent: #1d6fa5;
+  --pnq-accent-soft: rgba(29, 111, 165, 0.16);
+  --pnq-primary-btn-bg: #1d6fa5;
+  --pnq-primary-btn-fg: #fdf6e3;
+  --pnq-primary-btn-hover-bg: #175c8a;
+  color-scheme: light;
+}
+
+:root:not([data-azam-skin])[data-theme-profile="high-contrast"],
+html:not([data-azam-skin])[data-theme-profile="high-contrast"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
+html:not([data-azam-skin])[data-theme-profile="high-contrast"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+  --pnq-panel-bg: #000000;
+  --pnq-panel-fg: #ffffff;
+  --pnq-panel-border: #6fc3df;
+  --pnq-head-bg: #000000;
+  --pnq-input-bg: #000000;
+  --pnq-hover-bg: #161616;
+  --pnq-fg-strong: #ffffff;
+  --pnq-fg-dim: #d4d4d8;
+  --pnq-accent: #6fc3df;
+  --pnq-accent-soft: rgba(111, 195, 223, 0.24);
+  --pnq-primary-btn-bg: #6fc3df;
+  --pnq-primary-btn-fg: #000000;
+  --pnq-primary-btn-hover-bg: #9ad8ec;
+  color-scheme: dark;
+}
+
+:root:not([data-azam-skin])[data-theme-profile="high-contrast-light"],
+html:not([data-azam-skin])[data-theme-profile="high-contrast-light"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
+html:not([data-azam-skin])[data-theme-profile="high-contrast-light"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+  --pnq-panel-bg: #ffffff;
+  --pnq-panel-fg: #000000;
+  --pnq-panel-border: #0f4a85;
+  --pnq-head-bg: #f3f6fa;
+  --pnq-input-bg: #ffffff;
+  --pnq-hover-bg: #e8eef6;
+  --pnq-fg-strong: #000000;
+  --pnq-fg-dim: #1f2937;
+  --pnq-accent: #0f4a85;
+  --pnq-accent-soft: rgba(15, 74, 133, 0.14);
+  --pnq-primary-btn-bg: #0f4a85;
+  --pnq-primary-btn-fg: #ffffff;
+  --pnq-primary-btn-hover-bg: #0c3b6b;
+  color-scheme: light;
+}
+
+/* Unified overlay panel parity + global tbody transparency across ALL 7 built-in themes */
+html:not([data-azam-skin]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+  background: var(--pnq-panel-bg) !important;
+  color: var(--pnq-panel-fg) !important;
+  border-color: var(--pnq-panel-border) !important;
+}
+html:not([data-azam-skin]) :is(.pnq-nw-head, .pnq-ov-p-head, .pi-bar, .bw-bar, .pnq-lt-header, .pnq-w4-bar, .pnq-nh-head, #pnq-ai-panel header, #pnq-netem-panel .hdr, .pnq-np-bar, .pnq-eve-shell-header) {
+  background: var(--pnq-head-bg) !important;
+  color: var(--pnq-panel-fg) !important;
+  border-color: var(--pnq-panel-border) !important;
+}
+html:not([data-azam-skin]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel, #pnq-roce-modal) :is(tbody, thead, tfoot, tr) {
+  background: transparent !important;
+}
+html:not([data-azam-skin]) :is(.pnq-np-btn--on, .pnq-ov-chip.is-on, .pnq-ov-p-paint, .pi-enh-btn.is-on, .bw-enh-chip.is-on, .pnq-nw-hbtn.is-on, .pnq-nw-mbtn.is-on, .pnq-nw-go:not(.pnq-nw-go--run), #pnq-w4-send) {
+  background: var(--pnq-primary-btn-bg) !important;
+  color: var(--pnq-primary-btn-fg) !important;
+  border-color: var(--pnq-primary-btn-bg) !important;
+}
+html:not([data-azam-skin]) .pnq-ov-p-paint:hover:not(:disabled) {
+  background: var(--pnq-primary-btn-hover-bg) !important;
+  color: var(--pnq-primary-btn-fg) !important;
+  border-color: var(--pnq-primary-btn-hover-bg) !important;
+}
+html:not([data-azam-skin]) .pnq-ov-p-paint:disabled {
+  opacity: 0.45 !important;
+}
+html:not([data-azam-skin]) :is(.pnq-np-btn:not(.pnq-np-btn--on), .pnq-nw-hbtn:not(.is-on), .pnq-nw-mbtn:not(.is-on), .pnq-ov-chip:not(.is-on), .pi-enh-btn:not(.is-on), .bw-enh-chip:not(.is-on)) {
+  background: var(--pnq-hover-bg) !important;
+  color: var(--pnq-panel-fg) !important;
+  border-color: var(--pnq-panel-border) !important;
+}
+html:not([data-azam-skin]) :is(.pnq-ov-mtab.is-on, .pi-w2-tab.is-on) {
+  background: var(--pnq-hover-bg) !important;
+  color: var(--pnq-fg-strong) !important;
+  border-color: var(--pnq-panel-border) !important;
+}
+html:not([data-azam-skin]):is([data-theme-profile="high-contrast"], [data-theme-profile="high-contrast-light"]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+  border-width: 2px !important;
+  box-shadow: none !important;
+}
+html:not([data-azam-skin]):is([data-theme-profile="high-contrast"], [data-theme-profile="high-contrast-light"]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel) :is(input, select, button) {
+  border-width: 1.5px !important;
+  border-color: var(--pnq-panel-border) !important;
+}
+html:not([data-azam-skin]):is([data-theme-profile="light"], [data-theme-profile="solarized-light"], [data-theme-profile="high-contrast-light"]) :is(.pnq-lt-panel, .pnq-lt-body, .pnq-lt-content, .pnq-lt-sidebar, .pnq-lt-footer, .pnq-lt-header) {
+  background-color: var(--pnq-panel-bg) !important;
+  color: var(--pnq-panel-fg) !important;
+  border-color: var(--pnq-panel-border) !important;
+}
+html:not([data-azam-skin]):is([data-theme-profile="light"], [data-theme-profile="solarized-light"], [data-theme-profile="high-contrast-light"]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel) :is(input, select, textarea, option):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  background-color: var(--pnq-input-bg) !important;
+  color: var(--pnq-panel-fg) !important;
+  border-color: var(--pnq-panel-border) !important;
+}
+html:not([data-azam-skin]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel) :is(input, select, textarea, option):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  background-color: var(--pnq-input-bg) !important;
+  color: var(--pnq-panel-fg) !important;
+  border-color: var(--pnq-panel-border) !important;
+}
+html:not([data-azam-skin]) :is(.pnq-nw-panel, .pnq-ov-panel, .pnq-lt-panel, .pi-modal) input[type="checkbox"] {
+  accent-color: var(--pnq-accent);
+}
+
+/* Catppuccin Frappe (mint-teal) overlaps Nord (ocean-teal); hide duplicate card in picker */
+.theme-option[data-theme-profile="mint-teal"] {
+  display: none !important;
+}
+
+/* Global zero-blur + zero-workspace-animation parity across ALL built-in default themes */
+html:not([data-azam-skin]),
+html:not([data-azam-skin]) *,
+html:not([data-azam-skin]) *::before,
+html:not([data-azam-skin]) *::after,
+html:not([data-azam-skin]) #lab-sidebar,
+html:not([data-azam-skin]) #lab-sidebar *,
+html:not([data-azam-skin]) #pnq-buttons,
+html:not([data-azam-skin]) .topbar,
+html:not([data-azam-skin]) .sidebar,
+html:not([data-azam-skin]) .modal,
+html:not([data-azam-skin]) .dialog {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html:not([data-azam-skin]) body:not(.azam-default-login),
+html:not([data-azam-skin]) body:not(.azam-default-login) *:not(.boot-spin):not(.fa-spin):not(.fa-pulse),
+html:not([data-azam-skin]) body:not(.azam-default-login) .progress-bar,
+html:not([data-azam-skin]) body:not(.azam-default-login) .progress-bar.progress-bar-striped.active,
+html:not([data-azam-skin]) body:not(.azam-default-login) #loading-lab .progress-bar.active {
+  animation: none !important;
+}
+
+html:not([data-azam-skin]) #lab-sidebar {
+  background: var(--pnq-surface, var(--pnq-bg, #1c2420)) !important;
+}
+
+html:not([data-azam-skin])[data-theme-profile="mint-teal"] {
+  --lg-card: #303448;
+  --lg-border: rgba(198, 208, 245, 0.20);
+  --lg-border-str: rgba(198, 208, 245, 0.34);
+}
+
+/* DEF-L7: Strip heavy blur(18px/22px) on macos-26-dark for crisp static surface */
+html:not([data-azam-skin])[data-theme-profile="macos-26-dark"] {
+  --lg-card: #1e1f25;
+  --lg-field: #2d2e36;
+  --lg-card-backdrop: none;
+  --pnq-primary: #1f2026;
+  --pnq-primary-gradient: #1f2026;
+}
+
+html:not([data-azam-skin])[data-theme-profile^="macos-26-"] .topbar,
+html:not([data-azam-skin])[data-theme-profile^="macos-26-"] .sidebar {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ----------------------------------------------------------------------------
+   2. /login/ Fixes — High Contrast purity, select chevrons, spinner, alert
+   ---------------------------------------------------------------------------- */
+
+html:not([data-azam-skin]) body.azam-default-login {
+  background-attachment: scroll;
+}
+
+/* DEF-L2: Pure solid #000 / #fff on High Contrast accessibility login pages */
+html:not([data-azam-skin])[data-theme-profile="high-contrast"] body.azam-default-login {
+  background-image: none;
+  background-color: #000000;
+}
+html:not([data-azam-skin])[data-theme-profile="high-contrast-light"] body.azam-default-login {
+  background-image: none;
+  background-color: #ffffff;
+}
+html:not([data-azam-skin]):is([data-theme-profile="high-contrast"], [data-theme-profile="high-contrast-light"]) body.azam-default-login .login-card {
+  border-width: 2px;
+  border-color: var(--lg-border-str);
+}
+
+/* DEF-L1: Theme-aware select chevron (replaces hardcoded pale #a9bcb1 SVG) */
+html:not([data-azam-skin])[data-theme-profile="light"] .field select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%2352645d'/%3E%3C/svg%3E");
+}
+html:not([data-azam-skin])[data-theme-profile="solarized-light"] .field select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23526870'/%3E%3C/svg%3E");
+}
+html:not([data-azam-skin])[data-theme-profile="high-contrast-light"] .field select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%230f4a85'/%3E%3C/svg%3E");
+}
+html:not([data-azam-skin])[data-theme-profile="high-contrast"] .field select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%236fc3df'/%3E%3C/svg%3E");
+}
+html:not([data-azam-skin])[data-theme-profile="ocean-teal"] .field select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23c0c8d6'/%3E%3C/svg%3E");
+}
+html:not([data-azam-skin])[data-theme-profile="mint-teal"] .field select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23b5bfe2'/%3E%3C/svg%3E");
+}
+html:not([data-azam-skin])[data-theme-profile="macos-26-dark"] .field select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23b0b0b6'/%3E%3C/svg%3E");
+}
+
+/* DEF-L3: Contrast-safe spinner track on both light and dark accent buttons */
+html:not([data-azam-skin]) body.azam-default-login .btn-spin {
+  border-color: color-mix(in srgb, var(--lg-on-accent) 28%, transparent);
+  border-top-color: var(--lg-on-accent);
+}
+
+/* DEF-L4: Theme-aware alert border (stronger 2px on High Contrast) */
+html:not([data-azam-skin]) body.azam-default-login .alert {
+  border-color: color-mix(in srgb, var(--lg-danger) 55%, transparent);
+}
+html:not([data-azam-skin]):is([data-theme-profile="high-contrast"], [data-theme-profile="high-contrast-light"]) body.azam-default-login .alert {
+  border-width: 2px;
+  border-color: var(--lg-danger);
+}
+
+/* DEF-L5: Static framed circular portrait badge (no animation, no aurora mesh) */
+html:not([data-azam-skin]) .azam-default-brand-frame {
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--lg-card);
+  border: 2px solid var(--lg-accent);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+
+html:not([data-azam-skin]):is([data-theme-profile="high-contrast"], [data-theme-profile="high-contrast-light"]) .azam-default-brand-frame {
+  box-shadow: none;
+}
+
+html:not([data-azam-skin]) .azam-default-brand-frame .brand-logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  object-position: center center;
+  border-radius: 50%;
+  user-select: none;
+}
+
+/* DEF-L5: Password eye toggle & segmented console pill on default login pages */
+html:not([data-azam-skin]) body.azam-default-login .azam-pw-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+html:not([data-azam-skin]) body.azam-default-login .azam-pw-wrap input {
+  padding-right: 40px;
+}
+
+html:not([data-azam-skin]) body.azam-default-login .azam-pw-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--lg-text-dim);
+  cursor: pointer;
+}
+
+html:not([data-azam-skin]) body.azam-default-login .azam-pw-toggle:hover {
+  color: var(--lg-text);
+  background: color-mix(in srgb, var(--lg-accent) 14%, transparent);
+}
+
+html:not([data-azam-skin]) body.azam-default-login .azam-pw-toggle svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+html:not([data-azam-skin]) body.azam-default-login .azam-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--lg-bg);
+  border: 1px solid var(--lg-field-border);
+}
+
+html:not([data-azam-skin]) body.azam-default-login .azam-seg-btn {
+  border: 0;
+  border-radius: 5px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lg-text-dim);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+html:not([data-azam-skin]) body.azam-default-login .azam-seg-btn:hover {
+  color: var(--lg-text);
+}
+
+html:not([data-azam-skin]) body.azam-default-login .azam-seg-btn.is-active {
+  background: var(--lg-accent);
+  color: var(--lg-on-accent);
+}
+
+/* ----------------------------------------------------------------------------
+   3. Dashboard (/main/) Polish — Framed topbar logo & crisp focus rings
+   ---------------------------------------------------------------------------- */
+
+html:not([data-azam-skin]) .topbar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+html:not([data-azam-skin]) .topbar-logo {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
+  display: block;
+  border-radius: 8px;
+  object-fit: cover;
+  object-position: 50% 68%;
+  background: var(--pnq-surface);
+  box-shadow: 0 0 0 1.5px var(--pnq-border-strong);
+}
+
+html:not([data-azam-skin]) :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):focus-visible {
+  outline: none;
+  border-color: var(--pnq-accent, var(--lg-accent));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pnq-accent, var(--lg-accent)) 24%, transparent);
+}
+
+/* Structural 3D isometric fixes on built-in themes (no palette overhaul) */
+html:not([data-azam-skin]) .pnq-node--iso .pnq-node__meta {
+  margin-top: 14px;
+  position: relative;
+  z-index: 4;
+}
+
+html:not([data-azam-skin]) .pnq-node--iso:has(.pnq-iso-svg polygon) .pnq-node__meta {
+  margin-top: 22px;
+}
+
+html:not([data-azam-skin]) .pnq-node--iso .pnq-led {
+  left: 10%;
+  bottom: 8%;
+  z-index: 5;
+}
+
+html:not([data-azam-skin]) .pnq-node--iso:has(.pnq-iso-svg .pnq-iso-wall) .pnq-led {
+  left: 12%;
+  bottom: 14%;
+}
+
+html:not([data-azam-skin]) .pnq-node--iso .pnq-iso-lock-badge {
+  top: 12%;
+  right: 12%;
+  z-index: 5;
+}
+
+html:not([data-azam-skin]) .pnq-node--iso .pnq-iso-base.pnq-iso-down {
+  filter: none;
+  opacity: 0.94;
+}
+
+html:not([data-azam-skin]) .pnq-node--iso .pnq-iso-base.pnq-iso-up {
+  opacity: 1;
+  --pnq-iso-top: #4e5d75;
+  --pnq-iso-left: #2a3648;
+  --pnq-iso-right: #1b2331;
+  --pnq-iso-stroke: #22c55e;
+  --pnq-iso-shadow: rgba(34, 197, 94, 0.24);
+  filter: drop-shadow(0 0 6px rgba(34, 197, 94, 0.42));
+}
+
+html:not([data-azam-skin]) .pnq-node--iso .pnq-iso-base.pnq-iso-up .pnq-iso-shadow {
+  stroke: #22c55e;
+  stroke-width: 2.2;
+  stroke-opacity: 0.9;
+  transform-box: fill-box;
+  transform-origin: center center;
+  transform: scale(1.12, 1.35);
+}
+
+html:not([data-azam-skin]) .pnq-node--iso .pnq-iso-base.pnq-iso-up .pnq-iso-svg:has(.pnq-iso-wall) .pnq-iso-shadow {
+  transform: translateY(-8px) scale(1.14, 1.45);
+}
+
+html:not([data-azam-skin]) .pnq-node--iso .pnq-node__img.pnq-node-visual--down {
+  filter: grayscale(0.45) opacity(0.86);
+}
+
+html:not([data-azam-skin]) .pnq-node--iso .pnq-iso-svg:has(.pnq-iso-wall) .pnq-iso-shadow {
+  transform: translateY(-8px);
+  opacity: 0.82;
+}
