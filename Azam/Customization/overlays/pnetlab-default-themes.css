@@ -13,8 +13,8 @@
 html:not([data-azam-skin]).pnq-light,
 html:not([data-azam-skin])[data-theme-profile="light"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
 html:not([data-azam-skin]).pnq-light .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
-html:not([data-azam-skin])[data-theme-profile="light"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell),
-html:not([data-azam-skin]).pnq-light :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+html:not([data-azam-skin])[data-theme-profile="light"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, #pnq-rack-panel, .pnq-eve-panel-shell),
+html:not([data-azam-skin]).pnq-light :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, #pnq-rack-panel, .pnq-eve-panel-shell) {
   --pnq-panel-bg: #ffffff;
   --pnq-panel-fg: #0f172a;
   --pnq-panel-border: #cbd5e1;
@@ -33,7 +33,7 @@ html:not([data-azam-skin]).pnq-light :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-n
 
 :root:not([data-azam-skin])[data-theme-profile="dark"],
 html:not([data-azam-skin])[data-theme-profile="dark"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
-html:not([data-azam-skin])[data-theme-profile="dark"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+html:not([data-azam-skin])[data-theme-profile="dark"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, #pnq-rack-panel, .pnq-eve-panel-shell) {
   --pnq-panel-bg: #1c2822;
   --pnq-panel-fg: #e8f0ec;
   --pnq-panel-border: rgba(255, 255, 255, 0.16);
@@ -67,7 +67,7 @@ html:not([data-azam-skin])[data-theme-profile="dark"] :is(.pnq-lt-backdrop, .pnq
 
 :root:not([data-azam-skin])[data-theme-profile="ocean-teal"],
 html:not([data-azam-skin])[data-theme-profile="ocean-teal"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
-html:not([data-azam-skin])[data-theme-profile="ocean-teal"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+html:not([data-azam-skin])[data-theme-profile="ocean-teal"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, #pnq-rack-panel, .pnq-eve-panel-shell) {
   --pnq-panel-bg: #2e3440;
   --pnq-panel-fg: #e5e9f0;
   --pnq-panel-border: rgba(136, 192, 208, 0.32);
@@ -93,7 +93,7 @@ html:not([data-azam-skin])[data-theme-profile="ocean-teal"] :is(.pnq-lt-backdrop
 
 :root:not([data-azam-skin])[data-theme-profile="macos-26-dark"],
 html:not([data-azam-skin])[data-theme-profile="macos-26-dark"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
-html:not([data-azam-skin])[data-theme-profile="macos-26-dark"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+html:not([data-azam-skin])[data-theme-profile="macos-26-dark"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, #pnq-rack-panel, .pnq-eve-panel-shell) {
   --pnq-panel-bg: #1e1f25;
   --pnq-panel-fg: #f3f4f6;
   --pnq-panel-border: rgba(255, 255, 255, 0.16);
@@ -112,7 +112,7 @@ html:not([data-azam-skin])[data-theme-profile="macos-26-dark"] :is(.pnq-lt-backd
 
 :root:not([data-azam-skin])[data-theme-profile="solarized-light"],
 html:not([data-azam-skin])[data-theme-profile="solarized-light"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
-html:not([data-azam-skin])[data-theme-profile="solarized-light"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+html:not([data-azam-skin])[data-theme-profile="solarized-light"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, #pnq-rack-panel, .pnq-eve-panel-shell) {
   --pnq-panel-bg: #fdf6e3;
   --pnq-panel-fg: #073642;
   --pnq-panel-border: #d6ceb6;
@@ -131,7 +131,7 @@ html:not([data-azam-skin])[data-theme-profile="solarized-light"] :is(.pnq-lt-bac
 
 :root:not([data-azam-skin])[data-theme-profile="high-contrast"],
 html:not([data-azam-skin])[data-theme-profile="high-contrast"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
-html:not([data-azam-skin])[data-theme-profile="high-contrast"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+html:not([data-azam-skin])[data-theme-profile="high-contrast"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, #pnq-rack-panel, .pnq-eve-panel-shell) {
   --pnq-panel-bg: #000000;
   --pnq-panel-fg: #ffffff;
   --pnq-panel-border: #6fc3df;
@@ -150,7 +150,7 @@ html:not([data-azam-skin])[data-theme-profile="high-contrast"] :is(.pnq-lt-backd
 
 :root:not([data-azam-skin])[data-theme-profile="high-contrast-light"],
 html:not([data-azam-skin])[data-theme-profile="high-contrast-light"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
-html:not([data-azam-skin])[data-theme-profile="high-contrast-light"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+html:not([data-azam-skin])[data-theme-profile="high-contrast-light"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, #pnq-rack-panel, .pnq-eve-panel-shell) {
   --pnq-panel-bg: #ffffff;
   --pnq-panel-fg: #000000;
   --pnq-panel-border: #0f4a85;
@@ -169,7 +169,7 @@ html:not([data-azam-skin])[data-theme-profile="high-contrast-light"] :is(.pnq-lt
 
 :root:not([data-azam-skin])[data-theme-profile="harbor-blue"],
 html:not([data-azam-skin])[data-theme-profile="harbor-blue"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
-html:not([data-azam-skin])[data-theme-profile="harbor-blue"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+html:not([data-azam-skin])[data-theme-profile="harbor-blue"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, #pnq-rack-panel, .pnq-eve-panel-shell) {
   --pnq-panel-bg: #ffffff;
   --pnq-panel-fg: #14233a;
   --pnq-panel-border: #cbd8e8;
@@ -188,7 +188,7 @@ html:not([data-azam-skin])[data-theme-profile="harbor-blue"] :is(.pnq-lt-backdro
 
 :root:not([data-azam-skin])[data-theme-profile="mocha-dune"],
 html:not([data-azam-skin])[data-theme-profile="mocha-dune"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
-html:not([data-azam-skin])[data-theme-profile="mocha-dune"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+html:not([data-azam-skin])[data-theme-profile="mocha-dune"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, #pnq-rack-panel, .pnq-eve-panel-shell) {
   --pnq-panel-bg: #1a1514;
   --pnq-panel-fg: #f1e6da;
   --pnq-panel-border: #8a7462;
@@ -207,7 +207,7 @@ html:not([data-azam-skin])[data-theme-profile="mocha-dune"] :is(.pnq-lt-backdrop
 
 :root:not([data-azam-skin])[data-theme-profile="titanium-oled"],
 html:not([data-azam-skin])[data-theme-profile="titanium-oled"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
-html:not([data-azam-skin])[data-theme-profile="titanium-oled"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+html:not([data-azam-skin])[data-theme-profile="titanium-oled"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, #pnq-rack-panel, .pnq-eve-panel-shell) {
   --pnq-panel-bg: #101013;
   --pnq-panel-fg: #f4f4f5;
   --pnq-panel-border: #74747e;
@@ -225,7 +225,7 @@ html:not([data-azam-skin])[data-theme-profile="titanium-oled"] :is(.pnq-lt-backd
 }
 
 /* Unified overlay panel parity + global tbody transparency across ALL 10 visible built-in themes */
-html:not([data-azam-skin]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+html:not([data-azam-skin]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, #pnq-rack-panel, .pnq-eve-panel-shell) {
   background: var(--pnq-panel-bg) !important;
   color: var(--pnq-panel-fg) !important;
   border-color: var(--pnq-panel-border) !important;
@@ -261,11 +261,11 @@ html:not([data-azam-skin]) :is(.pnq-ov-mtab.is-on, .pi-w2-tab.is-on) {
   color: var(--pnq-fg-strong) !important;
   border-color: var(--pnq-panel-border) !important;
 }
-html:not([data-azam-skin]):is([data-theme-profile="high-contrast"], [data-theme-profile="high-contrast-light"]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+html:not([data-azam-skin]):is([data-theme-profile="high-contrast"], [data-theme-profile="high-contrast-light"]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, #pnq-rack-panel, .pnq-eve-panel-shell) {
   border-width: 2px !important;
   box-shadow: none !important;
 }
-html:not([data-azam-skin]):is([data-theme-profile="high-contrast"], [data-theme-profile="high-contrast-light"]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel) :is(input, select, button) {
+html:not([data-azam-skin]):is([data-theme-profile="high-contrast"], [data-theme-profile="high-contrast-light"]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel, #pnq-rack-panel) :is(input, select, button) {
   border-width: 1.5px !important;
   border-color: var(--pnq-panel-border) !important;
 }
@@ -274,12 +274,12 @@ html:not([data-azam-skin]):is([data-theme-profile="light"], [data-theme-profile=
   color: var(--pnq-panel-fg) !important;
   border-color: var(--pnq-panel-border) !important;
 }
-html:not([data-azam-skin]):is([data-theme-profile="light"], [data-theme-profile="solarized-light"], [data-theme-profile="high-contrast-light"], [data-theme-profile="harbor-blue"]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel) :is(input, select, textarea, option):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+html:not([data-azam-skin]):is([data-theme-profile="light"], [data-theme-profile="solarized-light"], [data-theme-profile="high-contrast-light"], [data-theme-profile="harbor-blue"]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel, #pnq-rack-panel) :is(input, select, textarea, option):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
   background-color: var(--pnq-input-bg) !important;
   color: var(--pnq-panel-fg) !important;
   border-color: var(--pnq-panel-border) !important;
 }
-html:not([data-azam-skin]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel) :is(input, select, textarea, option):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+html:not([data-azam-skin]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel, #pnq-rack-panel) :is(input, select, textarea, option):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
   background-color: var(--pnq-input-bg) !important;
   color: var(--pnq-panel-fg) !important;
   border-color: var(--pnq-panel-border) !important;

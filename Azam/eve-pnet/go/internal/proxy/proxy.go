@@ -719,6 +719,29 @@ func (h *Handler) forwardMCPUpstream(r *http.Request, body []byte) (*http.Respon
 	return h.mcpClient.Do(req)
 }
 
+func (h *Handler) verifyMCPUpstreamAuth(r *http.Request) (int, error) {
+	if strings.TrimSpace(r.Header.Get("Authorization")) == "" {
+		return http.StatusUnauthorized, nil
+	}
+	probe := []byte(`{"jsonrpc":"2.0","id":0,"method":"ping","params":{}}`)
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, h.mcpUpstreamURL, bytes.NewReader(probe))
+	if err != nil {
+		return 0, err
+	}
+	copyMCPHeaders(req.Header, r.Header)
+	req.Header.Set("Content-Type", "application/json")
+	if req.Header.Get("Accept") == "" {
+		req.Header.Set("Accept", "application/json, text/event-stream")
+	}
+	resp, err := h.mcpClient.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	_ = resp.Body.Close()
+	return resp.StatusCode, nil
+}
+
 func (h *Handler) writeWirelessToolsOnly(w http.ResponseWriter, rpcID any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
@@ -802,6 +825,27 @@ func (h *Handler) handleMCPIntercept(w http.ResponseWriter, r *http.Request) boo
 			Arguments json.RawMessage `json:"arguments"`
 		}
 		if err := json.Unmarshal(rpc.Params, &params); err == nil && mcpext.IsWirelessTool(params.Name) {
+			if h.mcpUpstreamURL != "" && h.mcpClient != nil {
+				if authStatus, authErr := h.verifyMCPUpstreamAuth(r); authErr != nil {
+					w.Header().Set("Content-Type", "application/json; charset=utf-8")
+					w.WriteHeader(http.StatusBadGateway)
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"jsonrpc": "2.0",
+						"id":      rpc.ID,
+						"error":   map[string]any{"code": -32000, "message": "upstream MCP server unreachable"},
+					})
+					return true
+				} else if authStatus == http.StatusUnauthorized || authStatus == http.StatusForbidden {
+					w.Header().Set("Content-Type", "application/json; charset=utf-8")
+					w.WriteHeader(authStatus)
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"jsonrpc": "2.0",
+						"id":      rpc.ID,
+						"error":   map[string]any{"code": -32001, "message": "missing or invalid bearer token"},
+					})
+					return true
+				}
+			}
 			result, ok := mcpext.CallTool(h.Wireless, h.PCAP, params.Name, params.Arguments)
 			if !ok {
 				return false

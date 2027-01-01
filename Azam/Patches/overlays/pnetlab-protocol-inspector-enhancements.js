@@ -30,6 +30,8 @@
       '.pi-title, .pi-proto, .pi-fsm-badge, .pi-btn { flex: 0 0 auto !important; }',
       '.pi-status { flex: 1 1 80px !important; min-width: 0 !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }',
       '.pi-sp { flex: 0 1 8px !important; min-width: 0 !important; }',
+      /* Center empty-state hint cleanly between lifelines with opaque panel backdrop */
+      '.pi-empty { position: relative !important; z-index: 2 !important; max-width: 64% !important; margin: 28px auto !important; padding: 14px 18px !important; background: var(--pnq-panel-bg, #15151a) !important; border: 1px solid var(--pnq-panel-border, rgba(148,163,184,0.22)) !important; border-radius: 8px !important; }',
       /* Universal filter & export toolbar row */
       '.pi-enh-bar {',
       '  display: flex; align-items: center; gap: 6px; padding: 5px 11px; flex-wrap: wrap;',

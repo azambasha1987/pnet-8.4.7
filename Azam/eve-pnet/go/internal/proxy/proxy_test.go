@@ -533,6 +533,28 @@ func TestProxyMCPMergeWithUpstream5701(t *testing.T) {
 		t.Fatalf("native tools/call failed: %d %s", natRec.Code, natRec.Body.String())
 	}
 
+	// 3b. wireless_* tools/call requires valid Bearer auth against upstream 5701/mcp.
+	wlNoAuth := httptest.NewRequest(http.MethodPost, "https://localhost/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":31,"method":"tools/call","params":{"name":"wireless_get_model","arguments":{"session_id":"1"}}}`))
+	wlNoAuthRec := httptest.NewRecorder()
+	prx.ServeHTTP(wlNoAuthRec, wlNoAuth)
+	if wlNoAuthRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauthenticated wireless tools/call, got %d %s", wlNoAuthRec.Code, wlNoAuthRec.Body.String())
+	}
+	wlBadAuth := httptest.NewRequest(http.MethodPost, "https://localhost/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":32,"method":"tools/call","params":{"name":"wireless_get_model","arguments":{"session_id":"1"}}}`))
+	wlBadAuth.Header.Set("Authorization", "Bearer bad-token")
+	wlBadAuthRec := httptest.NewRecorder()
+	prx.ServeHTTP(wlBadAuthRec, wlBadAuth)
+	if wlBadAuthRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for invalid-token wireless tools/call, got %d %s", wlBadAuthRec.Code, wlBadAuthRec.Body.String())
+	}
+	wlOk := httptest.NewRequest(http.MethodPost, "https://localhost/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":33,"method":"tools/call","params":{"name":"wireless_get_model","arguments":{"session_id":"1"}}}`))
+	wlOk.Header.Set("Authorization", "Bearer native-mcp-token")
+	wlOkRec := httptest.NewRecorder()
+	prx.ServeHTTP(wlOkRec, wlOk)
+	if wlOkRec.Code != http.StatusOK || !strings.Contains(wlOkRec.Body.String(), "channel_width_mhz") {
+		t.Fatalf("expected 200 for authorized wireless tools/call, got %d %s", wlOkRec.Code, wlOkRec.Body.String())
+	}
+
 	// 4. 401 from upstream 5701/mcp is passed through (never bypassed).
 	unauthReq := httptest.NewRequest(http.MethodPost, "https://localhost/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":4,"method":"tools/list","params":{}}`))
 	unauthReq.Header.Set("Authorization", "Bearer bad-token")

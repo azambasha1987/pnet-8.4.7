@@ -921,7 +921,7 @@
       '.pnq-nw-panel label.pnq-nw-speed { display: inline-flex !important; align-items: center !important; gap: 5px !important; width: auto !important; max-width: none !important; margin-left: auto !important; flex: 0 0 auto !important; white-space: nowrap !important; }',
       '.pnq-nw-panel label.pnq-nw-speed select { width: auto !important; min-width: 78px !important; max-width: 110px !important; flex: 0 0 auto !important; height: 24px !important; padding: 1px 6px !important; font-size: 11px !important; }',
       '.pnq-nw-panel .pnq-nw-foot > .pnq-nw-go { flex: 0 0 auto !important; margin-left: 0 !important; white-space: nowrap !important; padding: 3px 12px !important; }',
-      '.pnq-nw-panel .pnq-nw-vlan { flex: 0 1 88px !important; min-width: 74px !important; }',
+      '.pnq-nw-panel .pnq-nw-vlan { flex: 0 0 104px !important; min-width: 98px !important; }',
       '.pnq-nw-panel .pnq-nw-ipproto { flex: 0 1 102px !important; min-width: 84px !important; }',
       '.pnq-nw-panel .pnq-nw-port { flex: 0 1 60px !important; min-width: 48px !important; }',
       /* Unified slider thumb across Chrome & Firefox (distinct class from stock label.pnq-nw-speed!) */

@@ -1038,7 +1038,7 @@ html[data-azam-skin] #loading-lab .progress-bar {
 
 :root[data-azam-skin][data-azam-skin][data-azam-skin],
 html[data-azam-skin][data-azam-skin][data-azam-skin]:not(.azam-off),
-html[data-azam-skin][data-azam-skin][data-azam-skin] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+html[data-azam-skin][data-azam-skin][data-azam-skin] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, #pnq-rack-panel, .pnq-eve-panel-shell) {
   --pnq-canvas-bg: var(--azam-bg-deep);
   --pnq-panel-bg: var(--azam-surface);
   --pnq-panel-fg: var(--azam-text);
@@ -1098,7 +1098,7 @@ html[data-azam-skin][data-azam-skin][data-azam-skin] :is(.pnq-lt-backdrop, .pnq-
 }
 
 /* Sync ALL document.body-mounted overlay panels & tables with the active Studio Skin */
-html[data-azam-skin] :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+html[data-azam-skin] :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, #pnq-rack-panel, .pnq-eve-panel-shell) {
   background: var(--azam-surface) !important;
   color: var(--azam-text) !important;
   border-color: var(--azam-border-strong) !important;
