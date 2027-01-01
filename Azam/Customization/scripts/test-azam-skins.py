@@ -431,15 +431,16 @@ def run_live(base_url, user, pw, out_dir):
             assert stock_login["skinAttr"] is None and not stock_login["halo"] and stock_login["logoVisible"], f"Stock login contaminated: {stock_login}"
             drv.shot(out_dir, "01_stock_login_untouched.png")
 
-            # 3. Verify System -> Themes mounts 11 stock DOM options (10 visible + hidden mint-teal) + 7 Studio cards cleanly
+            # 3. Verify System -> Themes mounts 10 stock DOM options (duplicate mint-teal deleted from DOM) + 7 Studio cards cleanly
             drv.nav(f"{base}/main/#/system", wait=2.2)
             sys_info = drv.eval("""
                 const opts = document.querySelectorAll('.theme-card .theme-option[data-theme-profile]');
                 const visOpts = [...opts].filter(el => getComputedStyle(el).display !== 'none');
+                const mt = document.querySelector('.theme-card .theme-option[data-theme-profile="mint-teal"]');
                 const studio = document.querySelectorAll('.theme-card .theme-option[data-azam-skin-option]');
-                return { stockDomCount: opts.length, stockVisibleCount: visOpts.length, studioCount: studio.length };
+                return { stockDomCount: opts.length, stockVisibleCount: visOpts.length, hasMintTeal: !!mt, studioCount: studio.length };
             """)
-            assert sys_info["stockDomCount"] == 11 and sys_info["stockVisibleCount"] == 10 and sys_info["studioCount"] == 7, f"Unexpected theme card counts: {sys_info}"
+            assert sys_info["stockDomCount"] == 10 and sys_info["stockVisibleCount"] == 10 and not sys_info["hasMintTeal"] and sys_info["studioCount"] == 7, f"Unexpected theme card counts: {sys_info}"
             drv.shot(out_dir, "02_system_themes_stock_with_studio_cards.png")
 
             # Create & open temporary 3-node lab cleanly for this browser session

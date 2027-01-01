@@ -853,7 +853,11 @@
     if (!card) return;
     mountLoginLayoutPicker(card);
     var options = card.querySelector('.theme-options');
-    if (!options || options.querySelector('[data-azam-skin-option]')) {
+    if (!options) return;
+    // Remove duplicate Catppuccin Frappe (mint-teal) card from DOM (overlaps Nord/ocean-teal)
+    var dupMt = options.querySelector('.theme-option[data-theme-profile="mint-teal"]');
+    if (dupMt) dupMt.remove();
+    if (options.querySelector('[data-azam-skin-option]')) {
       syncThemeCards();
       return;
     }
