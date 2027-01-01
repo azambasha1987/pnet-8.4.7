@@ -3,7 +3,7 @@
 **Author / Lead Systems Tester:** Azam Basha (AzamLabs)  
 **Target Releases:** `pnetlab-go 8.4.7resolute1` / `pnetlab-go-docker 8.4.7resolute1`  
 **Host Platform:** Ubuntu 26.04 LTS ("Resolute")  
-**Last Updated:** January 1, 2027 (offline port & diff audit against extracted `pnetlab-go_8.4.7resolute1_amd64.deb` — `3,267` files vs `2,783` in `8.4.6`; `eve-pnet` `2.1.4-8.4.7` manifest resealed `93/93`; live VM validation pending once deployed)  
+**Last Updated:** January 1, 2027 (live-verified on Master `192.168.1.23` and Satellite 1 `192.168.1.18` at `e989d14`; `Azam/Patches` Pass 1–3 cleanup + `3d` bug fixes complete; `Azam/eve-pnet` `2.1.4-8.4.7` manifest resealed `90/90`)  
 
 ---
 
@@ -17,8 +17,8 @@ PNETLab `8.4.7resolute1` builds on `8.4.6resolute1`'s three native Go binaries (
 > - **Still Present in `8.4.7`:** **Bug 40** (`prep_c8000vcm.sh` uses `prep_lib.sh` but still appends `startup-config` after the closing MIME boundary and mutates `$CFG` — `apply-fixes.py` §15c adapted to preserve `prep_lib.sh`), **Bug 43/prep_xrd.sh** (quoted `>> "$envfile"` duplicate `XR_FIRST_BOOT_CONFIG` line — `apply-fixes.py` §15g updated to match both quoted and unquoted), **Bug 44 (partial)** (`intel/vsrx30.yml:42` still omits `+` on `pclmulqdq`, `intel/cips.yml` omits `accel=kvm`, `intel/ise.yml` lacks `-cpu host`), and all `5` unpatched `labname.*` regexes in `pnetlab-webd`.
 > - **Anchor Rebases Completed for `8.4.7`:** `patch-svg-opacity.py` (6/6 identifier-agnostic rules, now wired into `HOST_PATCH_SCRIPTS`), `patch-deco-styles.py` (identifier-agnostic `mW`/`wW`/`R4`/`F4` + `8.4.7` `Iy(d)` guard), `patch-bgp-waterfall.py` (`8.4.7`-aware rebase preserving native `as_path_known` / `confed-internal`/`external` / `reason` codes while adding IPv6, EOS `LocPref`, zone stripping, and `Cluster list`/`Originator`), and `patch-topology-overlays.py` (`OV-BUG-04` `Zi()`/`Q0()` reload resolved upstream in `8.4.7`).
 > - **Integration Hardening:** Unified `eve-pnet-selfheal` onto `/run/lock/pnet-azam-patches.lock` (prevents APT/path races with `pnet-azam-selfheal` and `install-azam-skins.py`); updated `pnet-extd` `handleMCPIntercept` to proxy/merge `wireless_*` tools with native `http://127.0.0.1:5701/mcp` (`EVE_PNET_MCP_UPSTREAM`, JSON + SSE); removed dead `8.4.6`-only handlers §15a/§15d from `apply-fixes.py` (keeping §15k `devices.json` because `8.4.7` still ships `\u00e2\u20ac\u201d`); pruned `456` duplicate/metadata-only icons from `Azam/Customization/custom-icons/`; removed unwired `patch-zero-blur-ui.py` and legacy `.azam-pw-*` fallback.
-> - **New `8.4.7` Upstream Defect (`INSTALLER_NAT0_POSTUP`):** `install-pnetlab-8.4.7-resolute.sh:1452` has `postup ip link set nat0 address 00:aa:aa:aa:aa:aa` (missing hyphen; fixed to `post-up` via `patch-manifest.json`).
-> - **`8.4.7` Port Choices:** `Azam/Customization` renames Studio skin `titanium-oled` → `oled-steel` (**OLED Steel**) to avoid colliding with upstream `8.4.7`'s built-in `titanium-oled`; `Azam/eve-pnet` keeps `pnet-airmesh` in **sidecar mode** (do not pass `--enable-airmesh-shim`) to preserve `8.4.7`'s native wireless walls/TX-power/`AIRHANDLER_CPU`; `mint-teal` stays hidden; `split-workspace.js` aligns capture pane hiding with `8.4.7` `captures-init.js` (`visibility: hidden`).
+> - **Historical Installer Note (`INSTALLER_NAT0_POSTUP`):** Fixed to `post-up` in `install-pnetlab-8.4.7-resolute.sh` and removed from `patch-manifest.json` during Pass-1 cleanup (`463d038`) alongside `INSTALLER_LOG_NAME`.
+> - **`8.4.7` Port Choices:** `Azam/Customization` renames Studio skin `titanium-oled` → `oled-steel` (**OLED Steel**) to avoid colliding with upstream `8.4.7`'s built-in `titanium-oled` (`10+7` themes total); `Azam/eve-pnet` keeps `pnet-airmesh` in **sidecar mode** (`--enable-airmesh-shim` removed in Pass-1 `eve-pnet` cleanup `d6dadb7`) to preserve `8.4.7`'s native wireless walls/TX-power/`AIRHANDLER_CPU`; `mint-teal` stays hidden; `split-workspace.js` aligns capture pane hiding with `8.4.7` `captures-init.js` (`visibility: hidden`).
 
 All entries in this dossier were originally audited against the `2,568` regular payload files of `8.4.6resolute1` and diff-audited against `3,267` files in `pnetlab-go_8.4.7resolute1_amd64.deb` plus control scripts:
 - **Confirmed Upstream `8.4.6resolute1` Bugs (`§§2–4`, `34` numbered entries: `4–5, 9–12, 14–15, 17–26, 28–35, 38–45`):** Genuine Go engine, UI, config-script, template, Python 3.14, and host-OS defects present in the upstream `.deb` packages.
@@ -30,9 +30,9 @@ All entries in this dossier were originally audited against the `2,568` regular 
 
 ## 2. Confirmed Upstream Go Engine & UI Bugs (`pnetlab-webd`, `pnetlab-execd`, `lab-shell`)
 
-### Bug 4: Fit View Loses `.measured` Dimensions on Off-Screen Node Refresh (`lab-shell.Dbu48uSd.js`)
+### Bug 4: Fit View Loses `.measured` Dimensions on Off-Screen Node Refresh (`lab-shell.CAKOCPjq.js`)
 - **Severity:** MEDIUM
-- **Component:** `/opt/unetlab/html/themes/default/islands/js/lab-shell.Dbu48uSd.js`
+- **Component:** `/opt/unetlab/html/themes/default/islands/js/lab-shell.CAKOCPjq.js` *(formerly `lab-shell.Dbu48uSd.js` in `8.4.6`)*
 - **8.4.6resolute1 Status:** **UNFIXED** (Node refreshes rebuild node/decoration objects without preserving `.measured` when `onlyRenderVisibleElements=true`, leaving off-screen nodes unmeasured so Fit View can stall)
 - **Applied Fix:** [patch-canvas-fitview.py](file:///F:/pnet-8.4.7/Azam/Patches/scripts/patch-canvas-fitview.py) preserves `.measured` dimensions across node refreshes when `onlyRenderVisibleElements=true`, bumping the `themes/*/index.html` cache-buster to `?v=azam-<sha8>`.
 
@@ -365,6 +365,7 @@ Client hardening in `1.3.4-8.4.6`:
   - `Azam/eve-pnet/ui/ext.css` synced across all 8 default profiles: transparent `#eve-pnet-main-pill` inside `.topbar` (`1120px` dock breakpoint), `solarized-light` muted `#526870` (`5.45:1` vs old `2.93:1`), `--ep-border-accent`/`--ep-hud-if-bg`/`--ep-hud-if-fg` on extended profiles, `[data-ep-theme="dark"]`-scoped `high-contrast`, unified `?v=evepnet201` asset cache tag (`CB-014`, commit `3b090dc`; `window.__evePnetLoader.version` in `ui/loader.js` is `'evepnet200'`).
 
 ### 7.6 `eve-pnet` 8 Solo-Lab Bug Fixes & Live Status (`2.1.4-8.4.6`, Jan 1, 2027)
+*(Historical `8.4.6` snapshot; on `8.4.7`, `eve-pnet` is at `2.1.4-8.4.7` with `90` manifest entries and `evepnet203` — see `§8` for live `8.4.7` cluster verification.)*
 Scoped to solo, LAN-only home-lab day-to-day stability and functional defects (multi-user security items `CB-001`, `CB-002`, and `FB-007` are intentionally out of scope). Implemented in commits `3b090dc` and `0c54d90`, rebuilt (`bin/pnet-extd` `SHA-256: 9eecb78ece18316b`, manifest `93/93`), backed up at `/root/backups/pre-8bugs-20270101/`, and deployed to `R9-Master` (`192.168.1.23`, `MemoryHigh=48M / MemoryMax=64M`, `NRestarts=0`, `test-eve-pnet.py --live` **PASS** at `14.56 MiB` RSS, zero drift after refreshing stale staged `ui/ext.css`). `Satellite 1` (`192.168.1.18`) verified untouched (`pnet-extd` inactive, `pnet-airmesh`/`pnetlab-webd`/`pnetlab-execd` active, `apply-eve-pnet.py --check` OK).
 
 | ID | Area & Fix Summary | Live Status (`R9-Master`) |
@@ -380,10 +381,47 @@ Scoped to solo, LAN-only home-lab day-to-day stability and functional defects (m
 
 ### 7.7 Fresh-VM Bootstrap Order
 1. Install PNetLab `8.4.7` (`sudo bash install-pnetlab-8.4.7-resolute.sh`, which runs `Azam/Patches/apply-fixes.sh`, `install-azam-skins.py --apply`, and `apply-eve-pnet.sh` automatically in sidecar mode) + OS updates.
-2. When applying layers manually: `bash Azam/Patches/apply-fixes.sh`, then `python3 Azam/Customization/scripts/install-azam-skins.py --apply`, then `bash Azam/eve-pnet/apply-eve-pnet.sh` *(sidecar mode — do NOT pass `--enable-airmesh-shim` on `8.4.7`)*.
+2. When applying layers manually: `bash Azam/Patches/apply-fixes.sh`, then `python3 Azam/Customization/scripts/install-azam-skins.py --apply` *(auto-skipped on `role = satellite`)*, then `bash Azam/eve-pnet/apply-eve-pnet.sh` *(sidecar mode; `--satellite` on satellites)*.
 3. Install SSH key in `/root/.ssh/authorized_keys`, then run `harden-host.sh --role master --lan-cidr <CIDR> --install-backup` (or `--role satellite --master-ip <MASTER_IP>`).
 4. Run `gen-local-ca.sh --host-ip <IP> --name <role> --install` (reuse Master's `/root/azamlabs-ca/` when signing Satellite leaf certs).
 5. On Master, place **only** the public backup encryption cert at `/etc/pnetlab/backup-encrypt.crt`, configure `/etc/default/pnet-backup` (`PNET_BACKUP_PUBCERT`, `PNET_BACKUP_REQUIRE_ENCRYPT=1`), and run `/usr/local/sbin/pnet-backup` once to verify.
-6. Verify with: `apply-fixes.py --check`, `install-azam-skins.py --check`, `apply-eve-pnet.py --check`, `harden-host.sh --check`, `test-azam-skins.py`, `test-eve-pnet.py`, and `python3 Azam/Patches/scripts/test-suite.py`.
+6. Verify with: `apply-fixes.py --host-only --check`, `install-azam-skins.py --check`, `apply-eve-pnet.sh --check`, `harden-host.sh --check`, `test-azam-skins.py`, `test-eve-pnet.py`, and `python3 Azam/Patches/scripts/test-suite.py`.
 
-> **Pending `8.4.7` Live VM Checks:** Run `python3 -m py_compile` and `--check` / test suites on the live Ubuntu 26.04 `8.4.7` VM (covering `patch-export-limits.py`, `patch-webd-sqlite.py` ELF immediates, and full sub-anchors of `patch-network-watcher.py` / `patch-protocol-inspector.py` / `patch-topology-overlays.py` / `patch-native-panels.py`). (`patch-svg-opacity.py`, `patch-deco-styles.py`, `patch-bgp-waterfall.py`, `apply-fixes.py` §15g `prep_xrd.sh`, `proxy.go` `oled-steel`, and `bin/pnet-extd` are all updated & offline dry-run verified for `8.4.7`.)
+---
+
+## 8. `8.4.7` `Azam/Patches` Cleanup, `3d` Bug Fixes & Live Cluster Verification (`e989d14`)
+
+### 8.1 Pass 1–3 Cleanup Summary (`83` → `80` files, zero drift)
+- **Pass 1 (`463d038`, `21 files, +84/-4035`):** Removed dead `apache2` checks (`apply-fixes.py`, `test-suite.py`), legacy `8.4.6` branches (`patch-bgp-waterfall.py`, `patch-deco-styles.py`), stale `8.4.6`/`7+7` unit & comment text (`5` `pnet-*.service` units, `99-pnetlab-qemu.conf`, `pnet-ksm-burst.py`, `test-suite.py`, `patch-manifest.json`), legacy 3-level tmp layout (`compact-overlays.py`), dead `LEGACY_BACKUP` (`patch-path-validator.py`), `3` unreferenced one-off scripts (`build-dccor-v12-curriculum.py`, `dccor_curriculum_data.py`, `upgrade-nexus-labs.py`), misleading `"FIXED": "[UPSTREAM RESOLVED]"` label (now `[ALREADY PATCHED]`), and upstream-resolved branches (`PI-ECMP`, `OV-BUG-04`, `INSTALLER_LOG_NAME`, `INSTALLER_NAT0_POSTUP`).
+- **Pass 2 (`a10a6b2`, `7 files, +49/-490`):** Fixed `/etc/logrotate.d/unetlab` `8.4.7` `nocreate` anchor (`B-FIX`), removed dead `8.4.6` `prep_c8000vcm.sh` rewrite, dropped legacy 3-level UUID regex from `fix_iol_nvram.sh` & `recover_iol_nvram.sh`, simplified `init_ceos.sh` to `docker$(basename "$path")`, cleaned stale Apache/manifest/`setup-zram.sh:150` wording, aligned `CACHE_VERSION`/docstrings to `?v=azam-<sha8>`, removed date suffix from `patch-svg-opacity.py` `BACKUP_SUFFIX` (`.bak-svg-opacity`), and deleted unwired `scripts/benchmark-live.py`. Kept `apply-optimizations.sh` defensive guards (`P2-8`) and role parity on `/opt/unetlab/html/` (`P2-10`).
+- **Pass 3 Audit Confirmation:** Verified all `80` files against live `.orig` backups, staged `/usr/local/lib/pnet-azam-patches` (`EXTRA_IN_STAGE: []`, `DRIFT_STAGE: []`), `9/9` `system/*` files, `11/11` active `services/*` files, `7/7` `config_*.py` overlays, `iol-cmd.py`, and `12/12` `patch-manifest.json` entries. Confirmed **zero** remaining outdated or upstream-resolved items. Also confirmed `pnetlab-webd` applies all `3` binary patchers via `4` distinct SHA-256 stages (`5bb3f04a...` stock → `d98cc61d...` → `0e81d25a...` → `d23c0e91...` live on both VMs) and `devices.json` TinyLinux mojibake (`\u00e2\u20ac\u201d`) plus `pnetlab-netcfg-firstboot.service` (`After=ovfstartup.service`, nonexistent unit) are still present in stock `8.4.7`.
+
+### 8.2 Live `3d` Bugs Discovered & Fixed (`1dfcfd7`, `1dcf044`, `e989d14`)
+
+| Commit | Severity | Bug & Fix Added to `Azam/Patches` |
+| :--- | :--- | :--- |
+| **`a10a6b2`** | **Medium** | `/etc/logrotate.d/unetlab` silently skipped because `8.4.7` added `nocreate` inside `Exports/*.zip` (leaving `rotate 0` weekly deletion). Updated `apply-fixes.py` §15f to match and preserve `nocreate` with `su www-data www-data`, `maxsize 500M`, `notifempty`, `rotate 4`, `nocompress`. |
+| **`1dfcfd7`** | **Critical** | `pnet_routeoverlay.py` **`trace_bgp()` crashed** (`ValueError: expected 2, got 3`) + `6` BGP regressions because `patch-topology-overlays.py` overwrote stock `8.4.7`'s `edge_idx` 3-tuple `trace_bgp()` with an `8.4.6` body. Preserved stock `8.4.7` `trace_bgp()` with `.orig` auto-repair (`OV-PY-V2`). |
+| **`1dcf044`** | **Critical** | `pnet_routeoverlay.py` **`trace_eigrp()` crashed** (`TypeError: unhashable type: 'list'`) from the same `8.4.6` overwrite. Preserved stock `8.4.7` `trace_eigrp()` (`_peer_link` / `lb_edges`) with `.orig` auto-repair (`OV-PY-V3`). |
+| **`1dfcfd7`** | **High** | `test-suite.py` passed `40/40` while `pnet_routeoverlay.py --test` crashed. Added `pnet_routeoverlay.py --test`, `pnet_acldecode.py --selftest`, and `pnet_flowstitch.py --selftest` (`stdin=DEVNULL`) into Opt 32/33. |
+| **`1dfcfd7`** | **Medium** | `overlays/config_cat9kv.py` left `pexpect.EOF` uncaught in `confirm_prompt`, `apply_saved`, `drain`, and login exec check. Added `pexpect.EOF` handling so disconnected consoles exit cleanly. |
+| **`1dfcfd7`** | **Low–Med** | Stock `8.4.7` `/opt/ovf/ovfconfig.sh` had broken `sed -e -e` (missing `-i`) and unquoted `rm -rf $FILE`. Added `apply-fixes.py` §15l (`sed -i -e` + `rm -f -- "$FILE"`). |
+| **`e989d14`** | **Critical** | Satellite 1 `R2` IOL boot failed silently (`iol_wrapper ERR: ... is not executable`; API still reported `200`/`status=2`) because synced `/opt/unetlab/addons/iol/bin/*.bin` were `0644`. Added `apply-fixes.py` §14b to check/enforce `0755` on all IOL `.bin` images across Master & Satellite. |
+
+### 8.3 Live Master + Satellite 1 Verification Matrix (`HEAD = e989d14`)
+
+| Check | Master (`192.168.1.23`) | Satellite 1 (`192.168.1.18`) |
+| :--- | :--- | :--- |
+| `apply-fixes.py --host-only --check` | `0` (`28/28`, `0` warn) | `0` (`28/28`, `0` warn) |
+| `apply-optimizations.sh --check` / `apply-eve-pnet.sh --check` | `0` / `0` | `0` / `0` |
+| `pnetlab-webd` SHA-256 / SQLite `integrity_check` | `d23c0e91...` / `ok` (`wal`) | `d23c0e91...` / `ok` (`wal`) |
+| `pnet_routeoverlay.py --test` / `bgpparse` / `acldecode` / `flowstitch` | `PASS` / `0 fail` / `PASS (9)` / `PASS (7)` | `PASS` / `0 fail` / `PASS (9)` / `PASS (7)` |
+| Python/Shell syntax (`/opt/unetlab/{scripts,config_scripts}`, `/opt/ovf`) | `0` err / `0` warn | Clean |
+| `test-suite.py` / Core Services / `cluster/api.php?action=status` | `40/40` / `8/8` active / `online` | *(Master-only)* / `8/8` active / `online` |
+| Live Multi-Node IOL (`R1` Master ↔ `R2` Sat 1) | `status=2`, console `OK 19B` (`R1`) | `status=2`, console `OK 19B` (`R2`) |
+| Live Cross-Host Alpine QEMU VXLAN Ping (`A1` ↔ `A2`, `vx2_1` `mtu 1450`) | `4/4`, `0%` loss, avg `8.785 ms` | `4/4`, `0%` loss, avg `6.772 ms` |
+| Live Satellite 1 IOSv (`vios-15.9.3-M12`) TFTP Cold-Boot | *(Verified earlier)* | `57.8s` to `SAT-VIOS1>` via `flash2:ios_config.txt`, `TFTP_ERR=False`, `pnet-ksm-burst` settled |
+| Live Satellite 1 Docker (`pnet-capture-web:1.0`) | *(Verified earlier)* | `DOCKER_EXEC_OK 0` |
+| Post-Test Hygiene (`error.txt`, `lab_sessions`, orphans) | `0` lines, clean, `0` orphans | `0` lines, clean, `0` orphans |
+
+*Note: Non-blocking upstream `8.4.7` observations — `cluster/api.php?action=overview` `counts.{iol,qemu}` remained `0` during `~65s` smoke tests (while CPU/RAM telemetry updated live), `vxb<sid>_1` bridge stayed `DOWN` (data-plane forwarding worked at `0%` loss), and `pnetlab-execd` reports `Node started (80049)` / `status=2` before verifying `iol_wrapper` didn't exit `1` (§14b prevents the non-executable `.bin` cause).*
