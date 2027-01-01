@@ -625,14 +625,52 @@
       box.appendChild(em);
     } else {
       rec.forEach(function (item) {
-        var row = document.createElement('div');
+        var row = document.createElement('button');
+        row.type = 'button';
         row.className = 'azam-qp-item';
+        row.title = 'Open ' + item.path;
+        var main = document.createElement('div');
+        main.className = 'azam-qp-item-main';
         var nm = document.createElement('div');
         nm.textContent = item.name;
-        var sp = document.createElement('span');
-        sp.textContent = item.path.split('/').slice(0, -1).pop() || 'Workspace';
-        row.appendChild(nm);
-        row.appendChild(sp);
+        var dir = document.createElement('small');
+        dir.textContent = item.path.split('/').slice(0, -1).pop() || 'Workspace';
+        main.appendChild(nm);
+        main.appendChild(dir);
+        var go = document.createElement('span');
+        go.className = 'azam-qp-launch';
+        go.textContent = 'Launch →';
+        row.appendChild(main);
+        row.appendChild(go);
+        row.addEventListener('click', function () {
+          var selBtn = null;
+          try {
+            if (root.CSS && root.CSS.escape) {
+              selBtn = document.querySelector('[data-lab-select="' + root.CSS.escape(item.path) + '"]');
+            }
+          } catch (e) {}
+          if (selBtn) {
+            selBtn.click();
+            return;
+          }
+          if (typeof root.fetch === 'function') {
+            go.textContent = 'Opening...';
+            root.fetch('/api/labs/session/factory/create', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ path: item.path })
+            }).then(function (r) {
+              if (!r.ok) throw new Error('HTTP ' + r.status);
+              root.location.href = '/lab/topology';
+            }).catch(function (err) {
+              go.textContent = 'Launch →';
+              if (root.PnqApp && root.PnqApp.toast) {
+                root.PnqApp.toast('Could not open lab: ' + (err && err.message || err), 'warn');
+              }
+            });
+          }
+        });
         box.appendChild(row);
       });
     }
@@ -663,17 +701,16 @@
     if (!viewEl.dataset.azamClickHooked) {
       viewEl.dataset.azamClickHooked = '1';
       viewEl.addEventListener('click', function (ev) {
-        var tr = ev.target && ev.target.closest ? ev.target.closest('[data-lab-path]') : null;
-        if (!tr) return;
-        var p = tr.getAttribute('data-lab-path') || '';
-        var nmEl = tr.querySelector('strong, .pnq-labs__lab-name, td:nth-child(2)');
-        var nm = nmEl ? nmEl.textContent.trim() : '';
-        if (nm && p) {
-          recordRecentLab(nm, p);
-        } else if (nm) {
-          var crumb = document.querySelector('.pnq-labs__breadcrumbs [aria-current="page"]');
-          recordRecentLab(nm, (crumb ? crumb.textContent.trim() : '') + '/' + nm);
-        }
+        if (!ev.target || !ev.target.closest) return;
+        if (ev.target.closest('#azam-quick-preview')) return;
+        var el = ev.target.closest('tr[data-labpath], [data-lab-select], [data-lab-path]');
+        if (!el) return;
+        var p = el.getAttribute('data-labpath') || el.getAttribute('data-lab-select') || el.getAttribute('data-lab-path') || '';
+        if (!p) return;
+        var nmEl = el.querySelector('.pnq-labs__card-title, strong');
+        var nm = (nmEl ? nmEl.textContent.trim() : '') || (p.split('/').pop() || p).replace(/\.unl$/i, '');
+        recordRecentLab(nm, p);
+        setTimeout(mountQuickPreview, 60);
       });
     }
     if (typeof MutationObserver === 'function' && !viewEl.dataset.azamObserved) {

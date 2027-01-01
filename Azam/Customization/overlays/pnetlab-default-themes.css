@@ -325,6 +325,11 @@ html:not([data-azam-skin]) #lab-sidebar {
   background: var(--pnq-surface, var(--pnq-bg, #1c2420)) !important;
 }
 
+/* #6a: Lift bottom hint pill above #pnq-wifi-legend on built-in themes too */
+html:not([data-azam-skin]) body:has(#pnq-wifi-legend) .pnq-hint-root {
+  bottom: 92px !important;
+}
+
 html:not([data-azam-skin])[data-theme-profile="mint-teal"] {
   --lg-card: #303448;
   --lg-border: rgba(198, 208, 245, 0.20);

@@ -221,33 +221,90 @@
   color: var(--pnq-text-muted, #9aaaa2);
 }
 
+/* #7: Pure-CSS miniature NOC wireframe theme picker swatches (0 images, 0 extra DOM, 0% CPU) */
+.theme-option[data-azam-skin-option] .theme-swatch {
+  width: 58px !important;
+  height: 42px !important;
+  border-radius: 7px !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
+}
 .theme-option[data-azam-skin-option="obsidian-linear"] .theme-swatch {
-  background: radial-gradient(circle at 26% 24%, #38bdf8 0%, #27272a 50%, #0c0c0f 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 2px rgba(56, 189, 248, 0.54);
+  background:
+    radial-gradient(circle at 52% 58%, #34d399 0 2.5px, transparent 3px),
+    radial-gradient(circle at 80% 58%, #38bdf8 0 2.5px, transparent 3px),
+    radial-gradient(circle at 66% 80%, #818cf8 0 2px, transparent 2.5px),
+    linear-gradient(90deg, transparent 52%, #38bdf8 52% 80%, transparent 80%) 0 58% / 100% 1.5px no-repeat,
+    linear-gradient(90deg, #121216 0 28%, transparent 28%),
+    linear-gradient(180deg, #202028 0 24%, transparent 24%),
+    radial-gradient(rgba(56, 189, 248, 0.24) 0.8px, transparent 0.9px) 0 0 / 8px 8px,
+    #0c0c0f;
 }
 .theme-option[data-azam-skin-option="cobalt-synth"] .theme-swatch {
-  background: radial-gradient(circle at 26% 24%, #60a5fa 0%, #1d4ed8 46%, #061533 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 2px rgba(96, 165, 250, 0.60);
+  background:
+    radial-gradient(circle at 52% 58%, #6ee7b7 0 2.5px, transparent 3px),
+    radial-gradient(circle at 80% 58%, #60a5fa 0 2.5px, transparent 3px),
+    radial-gradient(circle at 66% 80%, #f59e0b 0 2px, transparent 2.5px),
+    linear-gradient(90deg, transparent 52%, #60a5fa 52% 80%, transparent 80%) 0 58% / 100% 1.5px no-repeat,
+    linear-gradient(90deg, #0a1d44 0 28%, transparent 28%),
+    linear-gradient(180deg, #153370 0 24%, transparent 24%),
+    radial-gradient(rgba(96, 165, 250, 0.28) 0.8px, transparent 0.9px) 0 0 / 8px 8px,
+    #061533;
 }
 .theme-option[data-azam-skin-option="oled-steel"] .theme-swatch {
-  background: radial-gradient(circle at 26% 24%, #f4f4f5 0%, #52525b 48%, #000000 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 0 0 2px rgba(212, 212, 216, 0.50);
+  background:
+    radial-gradient(circle at 52% 58%, #10b981 0 2.5px, transparent 3px),
+    radial-gradient(circle at 80% 58%, #f3f4f6 0 2.5px, transparent 3px),
+    radial-gradient(circle at 66% 80%, #9ca3af 0 2px, transparent 2.5px),
+    linear-gradient(90deg, transparent 52%, #f3f4f6 52% 80%, transparent 80%) 0 58% / 100% 1.5px no-repeat,
+    linear-gradient(90deg, #070709 0 28%, transparent 28%),
+    linear-gradient(180deg, #17191f 0 24%, transparent 24%),
+    radial-gradient(rgba(229, 231, 235, 0.22) 0.8px, transparent 0.9px) 0 0 / 8px 8px,
+    #000000;
 }
 .theme-option[data-azam-skin-option="crimson-ops"] .theme-swatch {
-  background: radial-gradient(circle at 26% 24%, #fb7185 0%, #9f1239 46%, #0a0608 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 2px rgba(251, 113, 133, 0.52);
+  background:
+    radial-gradient(circle at 52% 58%, #86efac 0 2.5px, transparent 3px),
+    radial-gradient(circle at 80% 58%, #fb7185 0 2.5px, transparent 3px),
+    radial-gradient(circle at 66% 80%, #f59e0b 0 2px, transparent 2.5px),
+    linear-gradient(90deg, transparent 52%, #fb7185 52% 80%, transparent 80%) 0 58% / 100% 1.5px no-repeat,
+    linear-gradient(90deg, #110a0e 0 28%, transparent 28%),
+    linear-gradient(180deg, #23141c 0 24%, transparent 24%),
+    radial-gradient(rgba(251, 113, 133, 0.26) 0.8px, transparent 0.9px) 0 0 / 8px 8px,
+    #0a0608;
 }
 .theme-option[data-azam-skin-option="amber-forge"] .theme-swatch {
-  background: radial-gradient(circle at 26% 24%, #fde68a 0%, #b45309 46%, #0d0a07 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 2px rgba(251, 191, 36, 0.54);
+  background:
+    radial-gradient(circle at 52% 58%, #86efac 0 2.5px, transparent 3px),
+    radial-gradient(circle at 80% 58%, #fbbf24 0 2.5px, transparent 3px),
+    radial-gradient(circle at 66% 80%, #38bdf8 0 2px, transparent 2.5px),
+    linear-gradient(90deg, transparent 52%, #fbbf24 52% 80%, transparent 80%) 0 58% / 100% 1.5px no-repeat,
+    linear-gradient(90deg, #140f0a 0 28%, transparent 28%),
+    linear-gradient(180deg, #281e14 0 24%, transparent 24%),
+    radial-gradient(rgba(251, 191, 36, 0.26) 0.8px, transparent 0.9px) 0 0 / 8px 8px,
+    #0d0a07;
 }
 .theme-option[data-azam-skin-option="violet-cyber"] .theme-swatch {
-  background: radial-gradient(circle at 26% 24%, #22d3ee 0%, #7e22ce 46%, #070514 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 2px rgba(192, 132, 252, 0.54);
+  background:
+    radial-gradient(circle at 52% 58%, #6ee7b7 0 2.5px, transparent 3px),
+    radial-gradient(circle at 80% 58%, #c084fc 0 2.5px, transparent 3px),
+    radial-gradient(circle at 66% 80%, #22d3ee 0 2px, transparent 2.5px),
+    linear-gradient(90deg, transparent 52%, #c084fc 52% 80%, transparent 80%) 0 58% / 100% 1.5px no-repeat,
+    linear-gradient(90deg, #0d0a1e 0 28%, transparent 28%),
+    linear-gradient(180deg, #1f183d 0 24%, transparent 24%),
+    radial-gradient(rgba(192, 132, 252, 0.26) 0.8px, transparent 0.9px) 0 0 / 8px 8px,
+    #070514;
 }
 .theme-option[data-azam-skin-option="acid-matrix"] .theme-swatch {
-  background: radial-gradient(circle at 26% 24%, #bef264 0%, #4d7c0f 48%, #070c04 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 2px rgba(163, 230, 53, 0.54);
+  background:
+    radial-gradient(circle at 52% 58%, #bef264 0 2.5px, transparent 3px),
+    radial-gradient(circle at 80% 58%, #a3e635 0 2.5px, transparent 3px),
+    radial-gradient(circle at 66% 80%, #facc15 0 2px, transparent 2.5px),
+    linear-gradient(90deg, transparent 52%, #a3e635 52% 80%, transparent 80%) 0 58% / 100% 1.5px no-repeat,
+    linear-gradient(90deg, #0d1508 0 28%, transparent 28%),
+    linear-gradient(180deg, #1b2c11 0 24%, transparent 24%),
+    radial-gradient(rgba(163, 230, 53, 0.26) 0.8px, transparent 0.9px) 0 0 / 8px 8px,
+    #070c04;
 }
 .azam-chip-strip {
   grid-column: 1 / -1;
@@ -434,9 +491,13 @@ html[data-azam-skin] .main {
 }
 
 html[data-azam-skin] .card {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, transparent 100%), var(--azam-surface);
+  /* #2: Crisp 1px specular top-edge accent bezel (zero blur, zero animation) */
+  background:
+    linear-gradient(90deg, transparent, rgba(var(--azam-accent-rgb), 0.58), transparent) top / 100% 1px no-repeat,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, transparent 100%),
+    var(--azam-surface);
   border-color: var(--azam-border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 18px rgba(0, 0, 0, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 6px 18px rgba(0, 0, 0, 0.36);
 }
 
 /* Shared static chrome polish: focus rings, inputs, tables, modals, scrollbars & selection */
@@ -848,10 +909,66 @@ html[data-azam-skin] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow:not(.azam-
   --xy-minimap-background-color: var(--azam-surface);
 }
 
-/* Subtle static ambient lighting over the lab canvas (0% animation cost) */
+/* #1: Blueprint HUD Canvas Grid (24px micro-dots + 120px major hairline CAD grid, 0% CPU) */
 html[data-azam-skin] .pnq-canvas-flow .svelte-flow__pane {
   background:
-    radial-gradient(880px 520px at 50% 35%, rgba(var(--azam-accent-rgb), 0.08), transparent 72%);
+    radial-gradient(880px 520px at 50% 35%, rgba(var(--azam-accent-rgb), 0.09), transparent 72%),
+    linear-gradient(rgba(var(--azam-accent-rgb), 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--azam-accent-rgb), 0.055) 1px, transparent 1px),
+    radial-gradient(rgba(var(--azam-accent-rgb), 0.16) 1px, transparent 1px);
+  background-size: 100% 100%, 120px 120px, 120px 120px, 24px 24px;
+  background-position: 0 0, -1px -1px, -1px -1px, 0 0;
+}
+
+/* #1: Chamfered corners + crosshair corner brackets on selected non-iso nodes */
+html[data-azam-skin] .pnq-node.pnq-node--selected:not(.pnq-node--iso) .pnq-node__icon {
+  border-color: var(--azam-accent);
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+  box-shadow:
+    inset 0 0 0 1px rgba(var(--azam-accent-rgb), 0.35),
+    0 0 14px -2px rgba(var(--azam-accent-rgb), 0.45);
+}
+
+html[data-azam-skin] .pnq-node.pnq-node--selected:not(.pnq-node--iso) {
+  background:
+    linear-gradient(var(--azam-accent), var(--azam-accent)) left top / 11px 2px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) left top / 2px 11px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) right top / 11px 2px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) right top / 2px 11px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) left bottom / 11px 2px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) left bottom / 2px 11px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) right bottom / 11px 2px no-repeat,
+    linear-gradient(var(--azam-accent), var(--azam-accent)) right bottom / 2px 11px no-repeat;
+  outline: none;
+}
+
+/* #5: Static top-left HUD status legend chip (clear of minimap, Wi-Fi bar & bottom bar) */
+html[data-azam-skin] .pnq-canvas-flow::after {
+  content: "● UP  ·  ● SEL  ·  0px BLUR";
+  position: fixed;
+  left: 18px;
+  top: 18px;
+  z-index: 40;
+  pointer-events: none;
+  font: 600 10px/1 ui-monospace, Consolas, monospace;
+  letter-spacing: 0.06em;
+  color: var(--azam-text-dim);
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px dashed var(--azam-border-strong);
+  background: var(--azam-surface);
+  opacity: 0.88;
+}
+
+@media (max-width: 1099px) {
+  html[data-azam-skin] .pnq-canvas-flow::after {
+    display: none;
+  }
+}
+
+/* #6a: Lift bottom hint pill above #pnq-wifi-legend so they never overlap */
+html[data-azam-skin] body:has(#pnq-wifi-legend) .pnq-hint-root {
+  bottom: 92px !important;
 }
 
 /* 3D-lit static hardware node pucks (only on standard non-isometric nodes) */
@@ -993,9 +1110,17 @@ html[data-azam-skin] .pnq-canvas-flow .svelte-flow__edge.selected .svelte-flow__
   filter: drop-shadow(0 0 5px var(--azam-edge-glow));
 }
 
+/* #5: Vendor-crisp monospace interface micro-pills */
 html[data-azam-skin] .pnq-edge-iflabel,
 html[data-azam-skin] .pnq-edge-linklabel {
-  border-color: var(--azam-border);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  border-radius: 999px;
+  border: 1px solid var(--azam-border-strong);
+  background: var(--azam-bg-deep);
+  color: var(--azam-accent);
+  box-shadow: 0 0 0 1px rgba(var(--azam-accent-rgb), 0.14);
 }
 
 /* Lab left action rail & boot splash */
@@ -1100,8 +1225,11 @@ html[data-azam-skin] :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pn
   color: var(--azam-text) !important;
   border-color: var(--azam-border-strong) !important;
 }
+/* #2: Specular top-edge hairline on overlay panel headers */
 html[data-azam-skin] :is(.pnq-nw-head, .pnq-ov-p-head, .pi-bar, .bw-bar, .pnq-lt-header, .pnq-w4-bar, .pnq-nh-head, #pnq-ai-panel header, #pnq-netem-panel .hdr, .pnq-np-bar, .pnq-eve-shell-header) {
-  background: var(--azam-bg-1) !important;
+  background:
+    linear-gradient(90deg, transparent, rgba(var(--azam-accent-rgb), 0.72), transparent) top / 100% 1px no-repeat,
+    var(--azam-bg-1) !important;
   color: var(--azam-text) !important;
   border-color: var(--azam-border) !important;
 }
@@ -1140,17 +1268,35 @@ html[data-azam-skin] :is(.pnq-nw-panel, .pnq-ov-panel, .pnq-lt-panel, .pi-modal)
   accent-color: var(--azam-accent);
 }
 
+/* #4: Adaptive split-console & capture palette sync */
+html[data-azam-skin] #tabs,
+html[data-azam-skin] #captabs {
+  background: var(--azam-bg-1);
+  border-bottom: 1px solid var(--azam-border-strong);
+}
+
 html[data-azam-skin] .ctab.active,
 html[data-azam-skin] .cap-tab.active {
   border-top: 2px solid var(--azam-accent);
-  background: var(--azam-bg-1);
+  background:
+    linear-gradient(180deg, rgba(var(--azam-accent-rgb), 0.14) 0%, transparent 100%),
+    var(--azam-bg-1);
   color: var(--azam-text);
-  box-shadow: inset 0 2px 10px -4px rgba(var(--azam-accent-rgb), 0.45);
+  box-shadow: inset 0 2px 10px -4px rgba(var(--azam-accent-rgb), 0.55);
 }
 
 html[data-azam-skin] #ep-split-toolbar {
-  background: var(--azam-bg-1);
+  background:
+    linear-gradient(90deg, transparent, rgba(var(--azam-accent-rgb), 0.72), transparent) top / 100% 1px no-repeat,
+    var(--azam-bg-1);
   border-bottom-color: var(--azam-border-strong);
+}
+
+html[data-azam-skin] #console,
+html[data-azam-skin] #node-list,
+html[data-azam-skin] .ep-console-stage {
+  background: var(--azam-bg-deep);
+  border-color: var(--azam-border);
 }
 
 html[data-azam-skin] #ep-split-toolbar button.is-active {
@@ -1202,11 +1348,13 @@ html[data-azam-skin] body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Solid hairline-lit panels replacing blurred glass surfaces */
+/* #2: Solid hairline-lit panels with specular top accent replacing blurred glass surfaces */
 html[data-azam-skin] .pnq-labs__list-panel,
 html[data-azam-skin] .pnq-labs__inspector,
 html[data-azam-skin] .pnq-labs__header {
-  background: var(--azam-surface);
+  background:
+    linear-gradient(90deg, transparent, rgba(var(--azam-accent-rgb), 0.62), transparent) top / 100% 1px no-repeat,
+    var(--azam-surface);
   border-color: var(--azam-border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 24px rgba(0, 0, 0, 0.28);
 }
@@ -1247,9 +1395,12 @@ html[data-azam-skin] .pnq-labs__inspector:has(#azam-quick-preview) .pnq-labs__fo
   gap: 8px;
 }
 
+/* #3: Clickable Quick Preview items (zero polling, works on Studio skins AND built-in themes) */
 .azam-qp-kpi {
-  background: var(--azam-bg-deep);
-  border: 1px solid var(--azam-border);
+  background:
+    linear-gradient(90deg, transparent, rgba(var(--azam-accent-rgb, 56, 189, 248), 0.45), transparent) top / 100% 1px no-repeat,
+    var(--azam-bg-deep, var(--pnq-bg, #0c0c0f));
+  border: 1px solid var(--azam-border, var(--pnq-border, rgba(148, 163, 184, 0.2)));
   border-radius: 9px;
   padding: 10px 12px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
@@ -1258,25 +1409,25 @@ html[data-azam-skin] .pnq-labs__inspector:has(#azam-quick-preview) .pnq-labs__fo
 .azam-qp-kv {
   font-size: 18px;
   font-weight: 700;
-  color: var(--azam-text);
+  color: var(--azam-text, var(--pnq-text, #f3f4f6));
   line-height: 1.2;
 }
 
-.azam-qp-kv.is-ok { color: var(--azam-ok); }
-.azam-qp-kv.is-accent { color: var(--azam-accent); }
+.azam-qp-kv.is-ok { color: var(--azam-ok, #10b981); }
+.azam-qp-kv.is-accent { color: var(--azam-accent, var(--pnq-accent, #38bdf8)); }
 
 .azam-qp-kl {
   font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--azam-text-dim);
+  color: var(--azam-text-dim, var(--pnq-text-muted, #9ca3af));
   margin-top: 3px;
 }
 
 .azam-qp-box {
-  background: var(--azam-bg-deep);
-  border: 1px solid var(--azam-border);
+  background: var(--azam-bg-deep, var(--pnq-bg, #0c0c0f));
+  border: 1px solid var(--azam-border, var(--pnq-border, rgba(148, 163, 184, 0.2)));
   border-radius: 10px;
   padding: 12px;
   display: flex;
@@ -1292,36 +1443,54 @@ html[data-azam-skin] .pnq-labs__inspector:has(#azam-quick-preview) .pnq-labs__fo
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--azam-text-dim);
+  color: var(--azam-text-dim, var(--pnq-text-muted, #9ca3af));
 }
 
 .azam-qp-item {
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 7px 10px;
-  background: var(--azam-surface);
-  border: 1px solid var(--azam-border);
+  padding: 8px 10px;
+  background: var(--azam-surface, var(--pnq-surface, #15151a));
+  border: 1px solid var(--azam-border, var(--pnq-border, rgba(148, 163, 184, 0.2)));
   border-radius: 7px;
-  color: var(--azam-text);
+  color: var(--azam-text, var(--pnq-text, #f3f4f6));
   text-decoration: none;
   font-size: 12px;
   font-weight: 600;
 }
 
 .azam-qp-item:hover {
-  border-color: var(--azam-border-strong);
-  background: var(--azam-surface-2);
+  border-color: var(--azam-border-strong, var(--pnq-accent, #38bdf8));
+  background: var(--azam-surface-2, var(--pnq-surface-hover, #202028));
 }
 
-.azam-qp-item span {
+.azam-qp-item-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.azam-qp-item-main small {
   font-size: 10.5px;
   font-weight: 500;
-  color: var(--azam-text-dim);
+  color: var(--azam-text-dim, var(--pnq-text-muted, #9ca3af));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.azam-qp-launch {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--azam-accent, var(--pnq-accent, #38bdf8));
 }
 
 .azam-qp-empty {
