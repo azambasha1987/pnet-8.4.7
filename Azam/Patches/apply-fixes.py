@@ -1218,16 +1218,15 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
     else:
         ok_count += 1
 
-    # 13. Fix fix_iol_nvram.sh & recover_iol_nvram.sh 8.4.x path handling (Bug 26)
+    # 13. Fix fix_iol_nvram.sh & recover_iol_nvram.sh 8.4.7 2-level path handling (Bug 26)
     fix_iol_script = (
         "#!/bin/bash\n"
-        "# Hardened by Azam/Patches (Bug 26): supports 8.4.x /opt/unetlab/tmp/<session>/<node_session>/nvram_%05d\n"
-        "# as well as legacy /opt/unetlab/tmp/<pod>/<uuid>/<node_id>/nvram_%05d.\n"
+        "# Hardened by Azam/Patches (Bug 26): supports 8.4.7 /opt/unetlab/tmp/<session>/<node_session>/nvram_%05d.\n"
         "if [ ${#} -ne 1 ]; then\n"
         "    echo 'ERROR: Must need a NVRAM file as argument.'\n"
         "    exit 1\n"
         "fi\n"
-        "if ! printf '%s\\n' \"$1\" | grep -qE '^/opt/unetlab/tmp/([0-9]+/[0-9]+|[0-9]+/[0-9a-f-]{36}/[0-9]+)/nvram_[0-9]{5}$'; then\n"
+        "if ! printf '%s\\n' \"$1\" | grep -qE '^/opt/unetlab/tmp/[0-9]+/[0-9]+/nvram_[0-9]{5}$'; then\n"
         "    echo 'ERROR: File is not valid.'\n"
         "    exit 2\n"
         "fi\n"
@@ -1238,13 +1237,7 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
         "NVRAM_FILE=$(basename -- \"$1\")\n"
         "NVRAM_ID=$((10#${NVRAM_FILE#nvram_}))\n"
         "NODE_DIR=$(dirname -- \"$1\")\n"
-        "NODE_ID=$((10#$(basename -- \"$NODE_DIR\")))\n"
-        "if printf '%s\\n' \"$1\" | grep -qE '^/opt/unetlab/tmp/[0-9]+/[0-9a-f-]{36}/[0-9]+/nvram_[0-9]{5}$'; then\n"
-        "    POD_DIR=$((10#$(basename -- \"$(dirname -- \"$(dirname -- \"$NODE_DIR\")\")\")))\n"
-        "    EXPECTED_ID=$(( (NODE_ID << 4) + POD_DIR ))\n"
-        "else\n"
-        "    EXPECTED_ID=\"$NODE_ID\"\n"
-        "fi\n"
+        "EXPECTED_ID=$((10#$(basename -- \"$NODE_DIR\")))\n"
         "if [ \"$EXPECTED_ID\" -ne \"$NVRAM_ID\" ] 2>/dev/null; then\n"
         "    mv -f -- \"$1\" \"${NODE_DIR}/nvram_$(printf '%05d' \"$EXPECTED_ID\")\"\n"
         "fi\n"
@@ -1252,7 +1245,7 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
     )
     rec_iol_script = (
         "#!/bin/bash\n"
-        "# Hardened by Azam/Patches (Bug 26): supports 8.4.x numeric session paths and legacy UUID paths.\n"
+        "# Hardened by Azam/Patches (Bug 26): supports 8.4.7 /opt/unetlab/tmp/<session>/<node_session>/nvram_%05d.\n"
         "while IFS= read -r -d '' NVRAM; do\n"
         "    [ -f \"$NVRAM\" ] || continue\n"
         "    NVRAM_FILE=$(basename -- \"$NVRAM\")\n"
@@ -1260,17 +1253,12 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
         "        nvram_[0-9][0-9][0-9][0-9][0-9]) ;;\n"
         "        *) continue ;;\n"
         "    esac\n"
-        "    NODE_DIR=$(dirname -- \"$NVRAM\")\n"
-        "    NODE_ID=$((10#$(basename -- \"$NODE_DIR\")))\n"
-        "    NVRAM_ID=$((10#${NVRAM_FILE#nvram_}))\n"
-        "    if printf '%s\\n' \"$NVRAM\" | grep -qE '^/opt/unetlab/tmp/[0-9]+/[0-9]+/nvram_[0-9]{5}$'; then\n"
-        "        NEW_ID=\"$NODE_ID\"\n"
-        "    elif printf '%s\\n' \"$NVRAM\" | grep -qE '^/opt/unetlab/tmp/[0-9]+/[0-9a-f-]{36}/[0-9]+/nvram_[0-9]{5}$'; then\n"
-        "        POD_DIR=$((10#$(basename -- \"$(dirname -- \"$(dirname -- \"$NODE_DIR\")\")\")))\n"
-        "        NEW_ID=$(( (NODE_ID << 4) + POD_DIR ))\n"
-        "    else\n"
+        "    if ! printf '%s\\n' \"$NVRAM\" | grep -qE '^/opt/unetlab/tmp/[0-9]+/[0-9]+/nvram_[0-9]{5}$'; then\n"
         "        continue\n"
         "    fi\n"
+        "    NODE_DIR=$(dirname -- \"$NVRAM\")\n"
+        "    NEW_ID=$((10#$(basename -- \"$NODE_DIR\")))\n"
+        "    NVRAM_ID=$((10#${NVRAM_FILE#nvram_}))\n"
         "    if [ \"$NVRAM_ID\" -ne \"$NEW_ID\" ] 2>/dev/null; then\n"
         "        mv -f -- \"$NVRAM\" \"${NODE_DIR}/nvram_$(printf '%05d' \"$NEW_ID\")\"\n"
         "    fi\n"
@@ -1344,13 +1332,7 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
                     shutil.copy2(init_ceos_p, init_ceos_p + ".orig")
                 ic_new = ic_src.replace(
                     'DOCKER="$(basename "$(dirname "$path")")-$(basename "$(dirname "$(dirname "$path")")")-$(basename "$path")"',
-                    '_P_NODE="$(basename "$path")"\n'
-                    '_P_PARENT="$(basename "$(dirname "$path")")"\n'
-                    'if [[ "$_P_NODE" =~ ^[0-9]+$ && "$_P_PARENT" =~ ^[0-9]+$ ]]; then\n'
-                    '\tDOCKER="docker${_P_NODE}"\n'
-                    'else\n'
-                    '\tDOCKER="${_P_PARENT}-$(basename "$(dirname "$(dirname "$path")")")-${_P_NODE}"\n'
-                    'fi',
+                    'DOCKER="docker$(basename "$path")"',
                 ).replace('DOCKER_CMD=(docker -H "tcp://127.0.0.1:4243")', 'DOCKER_CMD=(docker)')
                 _atomic_write_text(init_ceos_p, ic_new, 0o755)
                 log("Patched init_ceos.sh for local Unix socket Docker & 8.4.x container naming.", "APPLIED")
@@ -1362,9 +1344,7 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
     c8k_p = "/opt/unetlab/config_scripts/prep_c8000vcm.sh"
     if os.path.isfile(c8k_p):
         c8k_src = open(c8k_p, "r", encoding="utf-8", errors="replace").read()
-        is_847_lib = "prep_lib.sh" in c8k_src and r'\$e cat $CFG' in c8k_src
-        is_846_legacy = r'\$e cat ${1}/startup-config' in c8k_src or r"\$e cat ${1}/startup-config" in c8k_src
-        if is_847_lib or is_846_legacy:
+        if "prep_lib.sh" in c8k_src and r'\$e cat $CFG' in c8k_src:
             if check_mode or dry_run:
                 if check_mode:
                     log("prep_c8000vcm.sh appends startup-config after MIME closing boundary (Bug 40 --check failed).", "WARN")
@@ -1375,84 +1355,35 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
             else:
                 if not os.path.exists(c8k_p + ".orig"):
                     shutil.copy2(c8k_p, c8k_p + ".orig")
-                if is_847_lib:
-                    old_847_blk = (
-                        '\t# Indent any user startup-config and insert it before the closing boundary\n'
-                        '\tif [ "$HAVE" ]; then\n'
-                        '\t\tsed -i \'s/^/  /g\' "$CFG"\n'
-                        '\t\tsed -i -e "\\$e cat $CFG" "$OUT"\n'
-                        '\tfi\n'
-                    )
-                    new_847_blk = (
-                        '\t# Indent any user startup-config non-destructively and insert it BEFORE the closing boundary\n'
-                        '\t# (Hardened by Azam/Patches Bug 40 while preserving 8.4.7 prep_lib.sh FD pinning & $STAGE)\n'
-                        '\tif [ "$HAVE" ]; then\n'
-                        '\t\tsed \'s/^/  /\' "$CFG" >> "$OUT"\n'
-                        '\tfi\n'
-                        '\tprintf \'\\n--====================================--\\n\' >> "$OUT"\n'
-                    )
-                    if old_847_blk in c8k_src:
-                        c8k_new = c8k_src.replace(old_847_blk, new_847_blk, 1)
-                        # Remove any trailing closing boundary line inside ENDOFMIME if duplicated right before old_847_blk
-                        c8k_new = c8k_new.replace(
-                            '\n--====================================--\nENDOFMIME\n',
-                            '\nENDOFMIME\n',
-                            1,
-                        )
-                        _atomic_write_text(c8k_p, c8k_new, 0o755)
-                        log("Patched 8.4.7 prep_c8000vcm.sh MIME boundary insertion (preserving prep_lib.sh).", "APPLIED")
-                        ok_count += 1
-                    else:
-                        log("8.4.7 prep_c8000vcm.sh MIME insertion block not matched cleanly; skipped.", "WARN")
-                        fail_count += 1
-                else:
-                    c8k_new = (
-                        "#!/bin/bash\n"
-                        "# Hardened by Azam/Patches (Bug 40): safe quoting, non-destructive startup-config indent,\n"
-                        "# and insertion BEFORE the closing MIME boundary.\n"
-                        "set -euo pipefail\n"
-                        'NODE_DIR="${1:?usage: $0 <node_dir>}"\n'
-                        'if ! grep -q "username eveconfigscraper" "${NODE_DIR}/startup-config"; then\n'
-                        '\tsed -i \'0,/username \\w/s//username eveconfigscraper privilege 15 secret eveconfigscraper\\n&/\' "${NODE_DIR}/startup-config"\n'
-                        "fi\n"
-                        'if grep -q "MIME-Version:" "${NODE_DIR}/startup-config"; then\n'
-                        '\tcp -f -- "${NODE_DIR}/startup-config" "${NODE_DIR}/ciscosdwan_cloud_init.cfg"\n'
-                        "else\n"
-                        '\tcat > "${NODE_DIR}/ciscosdwan_cloud_init.cfg" << \'ENDOFMIME\'\n'
-                        'Content-Type: multipart/mixed; boundary="===================================="\n'
-                        'MIME-Version: 1.0\n'
-                        '--====================================\n'
-                        '#cloud-config\n'
-                        'vinitparam:\n'
-                        ' - uuid : C8K-00000000-0000-0000-0000-000000000000\n'
-                        ' - otp : 00000000000000000000000000000000\n'
-                        ' - vbond : 203.0.113.1\n'
-                        ' - org : eve-lab\n'
-                        ' - rcc : true\n'
-                        'ca-certs:\n'
-                        '  remove-defaults: false\n'
-                        '--====================================\n'
-                        '#cloud-boothook\n'
-                        'config-transaction\n'
-                        '!\n'
-                        'logging discriminator GO-AWAY mnemonic drops PLATFORM_ERROR\n'
-                        'logging console discriminator GO-AWAY\n'
-                        '!\n'
-                        'line con 0\n'
-                        ' exec-timeout 0 0\n'
-                        ' logging synchronous\n'
-                        ' stopbits 1\n'
-                        'platform console serial\n'
-                        'commit\n'
-                        'ENDOFMIME\n'
-                        '\tsed \'s/^/  /\' "${NODE_DIR}/startup-config" >> "${NODE_DIR}/ciscosdwan_cloud_init.cfg"\n'
-                        '\tprintf \'\\n--====================================--\\n\' >> "${NODE_DIR}/ciscosdwan_cloud_init.cfg"\n'
-                        "fi\n"
-                        'mkisofs -o "${NODE_DIR}/config.iso" -l --iso-level 2 "${NODE_DIR}/ciscosdwan_cloud_init.cfg"\n'
+                old_847_blk = (
+                    '\t# Indent any user startup-config and insert it before the closing boundary\n'
+                    '\tif [ "$HAVE" ]; then\n'
+                    '\t\tsed -i \'s/^/  /g\' "$CFG"\n'
+                    '\t\tsed -i -e "\\$e cat $CFG" "$OUT"\n'
+                    '\tfi\n'
+                )
+                new_847_blk = (
+                    '\t# Indent any user startup-config non-destructively and insert it BEFORE the closing boundary\n'
+                    '\t# (Hardened by Azam/Patches Bug 40 while preserving 8.4.7 prep_lib.sh FD pinning & $STAGE)\n'
+                    '\tif [ "$HAVE" ]; then\n'
+                    '\t\tsed \'s/^/  /\' "$CFG" >> "$OUT"\n'
+                    '\tfi\n'
+                    '\tprintf \'\\n--====================================--\\n\' >> "$OUT"\n'
+                )
+                if old_847_blk in c8k_src:
+                    c8k_new = c8k_src.replace(old_847_blk, new_847_blk, 1)
+                    # Remove any trailing closing boundary line inside ENDOFMIME if duplicated right before old_847_blk
+                    c8k_new = c8k_new.replace(
+                        '\n--====================================--\nENDOFMIME\n',
+                        '\nENDOFMIME\n',
+                        1,
                     )
                     _atomic_write_text(c8k_p, c8k_new, 0o755)
-                    log("Patched prep_c8000vcm.sh MIME boundary insertion and quoting.", "APPLIED")
+                    log("Patched 8.4.7 prep_c8000vcm.sh MIME boundary insertion (preserving prep_lib.sh).", "APPLIED")
                     ok_count += 1
+                else:
+                    log("8.4.7 prep_c8000vcm.sh MIME insertion block not matched cleanly; skipped.", "WARN")
+                    fail_count += 1
         else:
             ok_count += 1
 
@@ -1499,6 +1430,7 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
             "/opt/unetlab/data/Exports/*.zip {\n"
             "    weekly\n"
             "    missingok\n"
+            "    nocreate\n"
             "    rotate 0\n"
             "}"
         )
@@ -1509,6 +1441,7 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
             "    maxsize 500M\n"
             "    missingok\n"
             "    notifempty\n"
+            "    nocreate\n"
             "    rotate 4\n"
             "    nocompress\n"
             "}"
@@ -1874,7 +1807,7 @@ def main():
             target_file = find_target_file(patch["target_glob"])
             if not target_file:
                 if patch.get("optional"):
-                    log(f"Optional legacy target '{patch['target_glob']}' not present in this bundle; skipping.", "INFO")
+                    log(f"Optional target '{patch['target_glob']}' not present in this bundle; skipping.", "INFO")
                     applied_count += 1
                     continue
                 log(f"Target matching '{patch['target_glob']}' not found in bundle.", "WARN")
@@ -1906,7 +1839,7 @@ def main():
         if not reconcile_bundle_sha256sums(dry_run=dry_run, check_mode=check_mode):
             failed_count += 1
 
-    # Reconcile webd ingress BEFORE binary sanity checks so Apache/Pure Go listeners are valid
+    # Reconcile webd ingress BEFORE binary sanity checks so pnet-extd/Pure Go listeners are valid
     ing_ok, _ = _reconcile_web_ingress(dry_run=dry_run, check_mode=check_mode)
     if ing_ok:
         applied_count += 1

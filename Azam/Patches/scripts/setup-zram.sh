@@ -147,7 +147,7 @@ fi
 rm -f "$_tmp_sys2"
 
 if [ "$DRY_RUN" -eq 1 ]; then
-    [ "$CFG_CHANGED" -eq 1 ] && echo "[DRY-RUN] Would update /etc/default/zramswap (${ZRAM_PCT}% RAM, ${COMP_ALGO})." || echo "[UPSTREAM RESOLVED] /etc/default/zramswap already optimal."
+    [ "$CFG_CHANGED" -eq 1 ] && echo "[DRY-RUN] Would update /etc/default/zramswap (${ZRAM_PCT}% RAM, ${COMP_ALGO})." || echo "[OK] /etc/default/zramswap already optimal."
     [ "$SYSCTL_CHANGED" -eq 1 ] && echo "[DRY-RUN] Would update $ZRAM_SYSCTL." || true
     if [ "$CHECK_MODE" -eq 1 ] && { [ "$CFG_CHANGED" -eq 1 ] || [ "$SYSCTL_CHANGED" -eq 1 ]; }; then
         exit 1

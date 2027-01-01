@@ -11,7 +11,7 @@ Root cause:
 
   Because /themes/default/islands/js/lab-shell.<hash>.js is served with
   `Cache-Control: public, max-age=31536000, immutable`, this script also adds
-  `?v=azam1` cache-busting to the active script tag in
+  `?v=azam-<sha8>` cache-busting to the active script tag in
   /opt/unetlab/html/themes/default/index.html.
 """
 
@@ -32,7 +32,7 @@ LAB_SHELL_GLOBS = [
 ]
 
 PATCH_MARKER = "/* AZAM-PATCH:CONSOLE-NAMES */"
-CACHE_VERSION = "azam3"
+CACHE_VERSION = "azam"
 
 # Matches the native console branch inside Tv(url, proto, name, ...),
 # independent of Terser/Rollup minified identifier names across releases.

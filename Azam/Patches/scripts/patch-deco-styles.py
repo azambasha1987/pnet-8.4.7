@@ -12,7 +12,7 @@ Root causes fixed:
   4. Upstream JH() Svelte text renderer omits border, box-shadow, and box-sizing
      on the live canvas wrapper element.
 
-Also maintains `?v=azam3` cache-busting on themes/*/index.html.
+Also maintains `?v=azam-<sha8>` cache-busting on themes/*/index.html.
 """
 
 import glob
@@ -34,7 +34,7 @@ LAB_SHELL_GLOBS = [
 PATCH_MARKER = "/* AZAM-PATCH:DECO-STYLES */"
 PATCH_MARKER_V2 = "/* AZAM-PATCH:DECO-STYLES-V2 */"
 PATCH_MARKER_V3 = "/* AZAM-PATCH:DECO-STYLES-V3 */"
-CACHE_VERSION = "azam5"
+CACHE_VERSION = "azam"
 
 # 1. CSS allowlist CH: new Set([...,"border-radius",...])
 CH_RE = re.compile(

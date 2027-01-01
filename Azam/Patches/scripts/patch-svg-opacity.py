@@ -10,7 +10,7 @@ Usage:
 import argparse, glob, hashlib, os, re, shutil, sys
 
 MARKER = "fill-opacity"
-BACKUP_SUFFIX = ".bak-svg-opacity-20261231"
+BACKUP_SUFFIX = ".bak-svg-opacity"
 
 # Identifier-agnostic regex rules (name, pattern, repl_builder, expected_count, check_substring)
 RULES = [

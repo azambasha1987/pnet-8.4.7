@@ -11,7 +11,7 @@ Root causes fixed:
      panned off-screen nodes never re-measure, leaving nodesInitialized=false so
      Fit View silently stalls. Carrying over .measured fixes off-screen Fit View.
 
-Also maintains `?v=azam2` cache-busting on themes/*/index.html.
+Also maintains `?v=azam-<sha8>` cache-busting on themes/*/index.html.
 """
 
 import glob
@@ -32,7 +32,7 @@ LAB_SHELL_GLOBS = [
 
 PATCH_MARKER_FIT = "/* AZAM-PATCH:FITVIEW */"
 PATCH_MARKER_MEAS = "/* AZAM-PATCH:FITVIEW-MEASURED */"
-CACHE_VERSION = "azam3"
+CACHE_VERSION = "azam"
 
 BK_RE = re.compile(
     r'(?P<head>function\s+[A-Za-z_$][\w$]*\((?P<pad>[A-Za-z_$][\w$]*),'
