@@ -1,7 +1,9 @@
 /* AZAM-PATCH:NP-JS — Universal Enhancements for Native PNetLab Panels
  * Enhances Node Resource Graph (.pnq-ns-panel), AI Lab Builder (#pnq-ai-panel),
- * Lab Tasks/Validation (.pnq-lt-panel / .pnq-vw-content), Notification History (#pnq-nh-panel),
+ * Lab Tasks/Validation Challenge Mode (.pnq-lt-panel / .pnq-vw-content),
+ * Packet Simulation Own-Packet Probe + Event Search + Copy MD/Export JSON (.pnq-sim-*),
  * Smart Annotations (.pnq-sa-panel), NetEm WAN (#pnq-netem-panel), and RoCE Lab (#pnq-roce-modal).
+ * (Notification History enhancement removed — stock 8.4.7 pnq-nh-* ships clear/copy/filter/find.)
  * 100% pure Vanilla JS, zero background polling, Chrome & Firefox compatible.
  */
 (function () {
@@ -376,78 +378,8 @@
     }
   }
 
-  function enhanceNotifHistory(panel) {
-    if (!panel || panel.dataset.npEnh === '1') return;
-    panel.dataset.npEnh = '1';
-
-    var activeSev = 'all';
-    var searchQuery = '';
-
-    var bar = makeEl('div', 'pnq-np-bar');
-    var chips = {};
-    [['all', 'All'], ['danger', 'Errors'], ['warning', 'Warn'], ['info', 'Info'], ['success', 'OK']].forEach(function (pair) {
-      var b = makeEl('button', 'pnq-np-btn' + (pair[0] === 'all' ? ' pnq-np-btn--on' : ''), pair[1]);
-      b.type = 'button';
-      b.dataset.sev = pair[0];
-      b.addEventListener('click', function () {
-        activeSev = pair[0];
-        Object.keys(chips).forEach(function (k) {
-          chips[k].classList.toggle('pnq-np-btn--on', k === activeSev);
-        });
-        applyFilter();
-      });
-      chips[pair[0]] = b;
-      bar.appendChild(b);
-    });
-
-    var inp = makeEl('input', 'pnq-np-input');
-    inp.type = 'search';
-    inp.placeholder = 'Filter logs...';
-    inp.setAttribute('aria-label', 'Filter notifications');
-    inp.addEventListener('input', function () {
-      searchQuery = inp.value.trim().toLowerCase();
-      applyFilter();
-    });
-
-    var btnCopy = makeEl('button', 'pnq-np-btn', 'Copy');
-    btnCopy.type = 'button';
-    btnCopy.addEventListener('click', function () {
-      var lines = [];
-      panel.querySelectorAll('#pnq-nh-list .pnq-nh-row').forEach(function (row) {
-        if (row.style.display === 'none') return;
-        var t = (row.querySelector('.pnq-nh-text') || {}).textContent || '';
-        var tm = (row.querySelector('.pnq-nh-time') || {}).textContent || '';
-        lines.push((tm ? '[' + tm + '] ' : '') + t);
-      });
-      copyText(lines.join('\n'), btnCopy);
-    });
-
-    bar.append(inp, btnCopy);
-    var head = panel.querySelector('.pnq-nh-head');
-    if (head && head.parentNode) {
-      head.parentNode.insertBefore(bar, head.nextSibling);
-    } else {
-      panel.insertBefore(bar, panel.firstChild);
-    }
-
-    function applyFilter() {
-      var list = panel.querySelector('#pnq-nh-list');
-      if (!list) return;
-      list.querySelectorAll('.pnq-nh-row').forEach(function (row) {
-        var sevOk = activeSev === 'all' || row.classList.contains('pnq-nh-row-' + activeSev);
-        var txt = (row.textContent || '').toLowerCase();
-        var qOk = !searchQuery || txt.indexOf(searchQuery) !== -1;
-        row.style.display = (sevOk && qOk) ? '' : 'none';
-      });
-    }
-
-    var listEl = panel.querySelector('#pnq-nh-list');
-    if (listEl) {
-      new MutationObserver(applyFilter).observe(listEl, { childList: true });
-    }
-  }
-
-  /* Wave 4: Own packets probe sender & Challenge mode inside .pnq-lt-panel (zero idle timers/polls) */
+  /* Own packets probe sender (mounted on 8.4.7 Packet Simulation .pnq-sim-bar)
+   * & Challenge mode (kept inside Lab Tasks .pnq-lt-panel). Zero idle timers/polls. */
   var w4State = {
     open: false,
     challenge: false,
@@ -464,12 +396,11 @@
     autoVerify: true,
     busy: false,
     lastProbe: null,
-    lastTrace: null,
     lastAcl: null,
     lastError: '',
   };
 
-  function w4LoadTargets(panel) {
+  function w4LoadTargets(scopeEl) {
     return fetch('/api/ext/probe/targets', { credentials: 'same-origin' })
       .then(function (r) { return r && r.ok ? r.json() : null; })
       .then(function (j) {
@@ -483,7 +414,7 @@
           var rtr = list.find(function (n) { return n.os_hint === 'ios' || n.os_hint === 'asa' || n.os_hint === 'nxos' || n.os_hint === 'eos'; });
           if (rtr) w4State.aclNodeId = String(rtr.node_id);
         }
-        if (panel) w4SyncControls(panel);
+        if (scopeEl) w4SyncControls(scopeEl);
         return list;
       }).catch(function () { return []; });
   }
@@ -527,15 +458,15 @@
     w4UpdateScore(panel);
   }
 
-  function w4RenderResult(panel) {
-    var box = panel && panel.querySelector('.pnq-w4-res-slot');
+  function w4RenderResult(scopeEl) {
+    var box = scopeEl && scopeEl.querySelector('.pnq-w4-res-slot');
     if (!box) return;
     box.innerHTML = '';
     if (!w4State.lastProbe && !w4State.lastError && !w4State.busy) return;
     var card = makeEl('div', 'pnq-w4-res');
     if (w4State.busy) {
       card.appendChild(makeEl('span', 'pnq-w4-badge info', 'Running'));
-      card.appendChild(document.createTextNode('Sending probe, recording packets & checking ACL delta...'));
+      card.appendChild(document.createTextNode('Sending probe & checking ACL hit delta...'));
       box.appendChild(card);
       return;
     }
@@ -551,9 +482,6 @@
     hdr.appendChild(makeEl('span', 'pnq-w4-badge ' + (p.ok ? 'ok' : 'fail'), p.ok ? 'PASS' : 'NO REPLY'));
     hdr.appendChild(makeEl('strong', '', p.src_name + ' → ' + p.dst + ' (' + String(p.proto || '').toUpperCase() + (hasPort ? ':' + p.port : '') + ')'));
     hdr.appendChild(makeEl('span', '', (p.duration_ms || 0) + ' ms'));
-    if (w4State.lastTrace && Array.isArray(w4State.lastTrace.events)) {
-      hdr.appendChild(makeEl('span', 'pnq-w4-badge info', w4State.lastTrace.events.length + ' pkts'));
-    }
     if (w4State.lastAcl && w4State.lastAcl.acl_match) {
       var am = w4State.lastAcl.acl_match;
       var cls = (am.action === 'deny') ? 'fail' : (am.confidence === 'Verified' || am.confidence === 'Exact' ? 'ok' : 'info');
@@ -561,33 +489,19 @@
     }
     card.appendChild(hdr);
     if (p.output) {
-      var pre = makeEl('pre', '', String(p.output).slice(0, 600));
-      card.appendChild(pre);
-    }
-    var acts = makeEl('div', 'pnq-w4-row');
-    acts.style.marginTop = '5px';
-    if (w4State.lastTrace && w4State.lastTrace.events && w4State.lastTrace.events.length && typeof window.__pnqPiOpenEvent === 'function') {
-      var jBtn = makeEl('button', 'pnq-np-btn', 'Open Journey');
-      jBtn.type = 'button';
-      jBtn.onclick = function () {
-        var evs = w4State.lastTrace.events;
-        var tgt = evs.find(function (e) { return e.dst_ip === p.dst; }) || evs[0];
-        window.__pnqPiOpenEvent(tgt, evs, w4State.lastTrace.watch_id);
-      };
-      acts.appendChild(jBtn);
+      card.appendChild(makeEl('pre', '', String(p.output).slice(0, 600)));
     }
     if (w4State.aclNodeId && typeof window.__pnqOvOpenDeviceTables === 'function') {
+      var acts = makeEl('div', 'pnq-w4-row');
+      acts.style.marginTop = '5px';
       var aBtn = makeEl('button', 'pnq-np-btn', 'Inspect ACLs');
       aBtn.type = 'button';
       aBtn.onclick = function () {
-        var evs = (w4State.lastTrace && w4State.lastTrace.events) || [];
-        var hitEv = evs.find(function (e) { return e.dst_ip === p.dst && e.src_ip; });
         window.__pnqOvOpenDeviceTables({
           nodeId: w4State.aclNodeId,
           tab: 'acl',
           pktFields: {
             proto: p.proto === 'trace' ? 'icmp' : p.proto,
-            src_ip: (hitEv && hitEv.src_ip) || undefined,
             dst_ip: p.dst,
             dport: hasPort ? parseInt(p.port, 10) : undefined
           },
@@ -595,14 +509,14 @@
         });
       };
       acts.appendChild(aBtn);
+      card.appendChild(acts);
     }
-    if (acts.childNodes.length) card.appendChild(acts);
     box.appendChild(card);
   }
 
-  function w4SyncControls(panel) {
-    var srcSel = panel.querySelector('#pnq-w4-src');
-    var aclSel = panel.querySelector('#pnq-w4-acl-node');
+  function w4SyncControls(scopeEl) {
+    var srcSel = scopeEl.querySelector('#pnq-w4-src');
+    var aclSel = scopeEl.querySelector('#pnq-w4-acl-node');
     var buildOpts = function (sel, cur, includeNone) {
       if (!sel) return;
       sel.innerHTML = '';
@@ -627,29 +541,28 @@
     };
     buildOpts(srcSel, w4State.srcId, false);
     buildOpts(aclSel, w4State.aclNodeId, true);
-    var portWrap = panel.querySelector('.pnq-w4-port-wrap');
+    var portWrap = scopeEl.querySelector('.pnq-w4-port-wrap');
     if (portWrap) portWrap.style.display = (w4State.proto === 'tcp' || w4State.proto === 'udp' || w4State.proto === 'http') ? '' : 'none';
   }
 
-  function w4SendProbe(panel) {
+  function w4SendProbe(scopeEl) {
     if (w4State.busy) return Promise.resolve(null);
     if (!w4State.srcId || !w4State.dst.trim()) {
       w4State.lastError = 'Choose a source node and destination IP/hostname.';
-      w4RenderResult(panel);
+      w4RenderResult(scopeEl);
       return Promise.resolve(null);
     }
     w4State.busy = true;
     w4State.lastError = '';
     w4State.lastProbe = null;
-    w4State.lastTrace = null;
     w4State.lastAcl = null;
     w4State.attempts++;
-    w4UpdateScore(panel);
-    w4RenderResult(panel);
+    var ltPanel = document.querySelector('.pnq-lt-panel');
+    if (ltPanel) w4UpdateScore(ltPanel);
+    w4RenderResult(scopeEl);
 
     var aclBefore = null;
-    var recStarted = false;
-    var fetchAcl = function (before, srcIP) {
+    var fetchAcl = function (before) {
       if (!w4State.aclNodeId) return Promise.resolve(null);
       var wantPort = (w4State.proto === 'tcp' || w4State.proto === 'udp' || w4State.proto === 'http') ? (parseInt(w4State.port, 10) || 80) : undefined;
       return fetch('/api/ext/device-tables', {
@@ -660,7 +573,6 @@
           tables: ['acl'],
           pkt_fields: {
             proto: w4State.proto === 'trace' ? 'icmp' : w4State.proto,
-            src_ip: srcIP || undefined,
             dst_ip: w4State.dst.trim(),
             dport: wantPort
           },
@@ -672,14 +584,8 @@
         .catch(function () { return null; });
     };
 
-    var preStep = w4State.autoVerify
-      ? fetchAcl(null).then(function (d) {
-          if (d && d.acls) aclBefore = d.acls;
-          if (window.__pnqNwEnhancer && typeof window.__pnqNwEnhancer.recordStart === 'function' && document.querySelector('.pnq-nw-panel')) {
-            return window.__pnqNwEnhancer.recordStart().then(function (ok) { recStarted = !!ok; });
-          }
-          return null;
-        })
+    var preStep = (w4State.autoVerify && w4State.aclNodeId)
+      ? fetchAcl(null).then(function (d) { if (d && d.acls) aclBefore = d.acls; })
       : Promise.resolve(null);
 
     return preStep.then(function () {
@@ -704,56 +610,30 @@
         return null;
       }
       w4State.lastProbe = res.j.data || {};
-      var post = Promise.resolve();
-      if (recStarted && window.__pnqNwEnhancer && typeof window.__pnqNwEnhancer.recordStop === 'function') {
-        post = post.then(function () {
-          return window.__pnqNwEnhancer.recordStop().then(function () {
-            if (typeof window.__pnqNwEnhancer.getTrace === 'function') {
-              w4State.lastTrace = window.__pnqNwEnhancer.getTrace();
-            }
-          });
-        });
-      }
       if (w4State.autoVerify && w4State.aclNodeId) {
-        post = post.then(function () {
-          var evs = (w4State.lastTrace && w4State.lastTrace.events) || [];
-          var wantDst = w4State.dst.trim();
-          var hitEv = evs.find(function (e) { return e.dst_ip === wantDst && e.src_ip; });
-          return fetchAcl(aclBefore, hitEv && hitEv.src_ip).then(function (d) { w4State.lastAcl = d; });
-        });
+        return fetchAcl(aclBefore).then(function (d) { w4State.lastAcl = d; return w4State.lastProbe; });
       }
-      return post.then(function () { return w4State.lastProbe; });
+      return w4State.lastProbe;
     }).catch(function (err) {
       w4State.lastError = String(err || 'Network error');
       return null;
     }).finally(function () {
       w4State.busy = false;
-      w4RenderResult(panel);
+      w4RenderResult(scopeEl);
     });
   }
 
-  function ensureWave4LabTasks(panel) {
-    if (!panel || panel.querySelector('.pnq-w4-bar')) {
-      if (panel) w4ApplyChallengeMasks(panel);
-      return;
-    }
-    var bar = makeEl('div', 'pnq-w4-bar');
-    var ownBtn = makeEl('button', 'pnq-np-btn', 'Own packets');
-    ownBtn.type = 'button';
-    ownBtn.id = 'pnq-w4-own-toggle';
-    var chalBtn = makeEl('button', 'pnq-np-btn', 'Challenge');
-    chalBtn.type = 'button';
-    chalBtn.id = 'pnq-w4-chal-toggle';
-    var sumBtn = makeEl('button', 'pnq-np-btn', 'Export Score MD');
-    sumBtn.type = 'button';
-    sumBtn.title = 'Export Challenge / Validation summary Markdown';
-    var score = makeEl('span', 'pnq-w4-score', 'Passed 0 / 0 · Attempts: 0');
-    bar.append(ownBtn, chalBtn, sumBtn, score);
-
-    var drawer = makeEl('div', 'pnq-w4-drawer');
-    drawer.id = 'pnq-w4-drawer';
-    drawer.hidden = !w4State.open;
-    drawer.innerHTML =
+  function ensurePktsimProbeDrawer() {
+    var existing = document.getElementById('pnq-ps-probe-drawer');
+    if (existing) return existing;
+    var wrap = makeEl('div', 'pnq-ps-probe-drawer pnq-w4-drawer');
+    wrap.id = 'pnq-ps-probe-drawer';
+    wrap.hidden = !w4State.open;
+    wrap.innerHTML =
+      '<div class="pnq-ps-probe-head">' +
+        '<span>Own packet probe</span>' +
+        '<button type="button" class="pnq-np-headbtn pnq-ps-probe-close" aria-label="Close">×</button>' +
+      '</div>' +
       '<div class="pnq-w4-grid">' +
         '<label class="pnq-w4-field">Source node<select class="pnq-w4-ctrl" id="pnq-w4-src"></select></label>' +
         '<label class="pnq-w4-field">Destination IP<input class="pnq-w4-ctrl" id="pnq-w4-dst" list="pnq-w4-ips" placeholder="10.10.2.10" value="' + (w4State.dst || '') + '" /></label>' +
@@ -769,25 +649,225 @@
       '<datalist id="pnq-w4-ips"></datalist>' +
       '<div class="pnq-w4-row">' +
         '<label class="pnq-w4-chk"><input type="checkbox" id="pnq-w4-df" /> DF</label>' +
-        '<label class="pnq-w4-chk"><input type="checkbox" id="pnq-w4-auto" checked /> Record &amp; verify ACLs automatically</label>' +
+        '<label class="pnq-w4-chk"><input type="checkbox" id="pnq-w4-auto" checked /> Verify ACL hit delta automatically</label>' +
         '<button type="button" class="pnq-np-btn pnq-np-btn--on" id="pnq-w4-send" style="margin-left:auto">Send Probe</button>' +
       '</div>' +
       '<div class="pnq-w4-res-slot"></div>';
-
-    var bodyEl = panel.querySelector('.pnq-lt-body');
-    if (bodyEl && bodyEl.parentNode) {
-      bodyEl.parentNode.insertBefore(bar, bodyEl);
-      bodyEl.parentNode.insertBefore(drawer, bodyEl);
-    } else {
-      panel.append(bar, drawer);
+    document.body.appendChild(wrap);
+    if (window.__pnqEnhBus && typeof window.__pnqEnhBus.bindFocusRaise === 'function') {
+      window.__pnqEnhBus.bindFocusRaise(wrap);
     }
+    makeDraggable(wrap, '.pnq-ps-probe-head', 'button, input, select');
 
-    ownBtn.onclick = function () {
+    var srcSel = wrap.querySelector('#pnq-w4-src');
+    var aclSel = wrap.querySelector('#pnq-w4-acl-node');
+    var dstInp = wrap.querySelector('#pnq-w4-dst');
+    var prSel = wrap.querySelector('#pnq-w4-proto');
+    var portInp = wrap.querySelector('#pnq-w4-port');
+    var cntInp = wrap.querySelector('#pnq-w4-cnt');
+    var sizeInp = wrap.querySelector('#pnq-w4-size');
+    var dfChk = wrap.querySelector('#pnq-w4-df');
+    var autoChk = wrap.querySelector('#pnq-w4-auto');
+    var sendBtn = wrap.querySelector('#pnq-w4-send');
+    var closeBtn = wrap.querySelector('.pnq-ps-probe-close');
+
+    srcSel.onchange = function () { w4State.srcId = srcSel.value; };
+    aclSel.onchange = function () { w4State.aclNodeId = aclSel.value; };
+    dstInp.oninput = function () { w4State.dst = dstInp.value; };
+    prSel.onchange = function () { w4State.proto = prSel.value; w4SyncControls(wrap); };
+    portInp.oninput = function () { w4State.port = portInp.value; };
+    cntInp.oninput = function () { w4State.count = cntInp.value; };
+    sizeInp.oninput = function () { w4State.size = sizeInp.value; };
+    dfChk.onchange = function () { w4State.df = !!dfChk.checked; };
+    autoChk.onchange = function () { w4State.autoVerify = !!autoChk.checked; };
+    sendBtn.onclick = function () { w4SendProbe(wrap); };
+    closeBtn.onclick = function () {
+      w4State.open = false;
+      wrap.hidden = true;
+      var pb = document.getElementById('pnq-ps-probe-btn');
+      if (pb) pb.classList.remove('pnq-np-btn--on');
+    };
+    w4RenderResult(wrap);
+    return wrap;
+  }
+
+  function positionProbeDrawer(drawer) {
+    if (!drawer || drawer.dataset.pnqDragged === '1') return;
+    var bar = document.querySelector('.pnq-sim-bar');
+    if (bar) {
+      var br = bar.getBoundingClientRect();
+      if (br.height > 0 && br.top > 180) {
+        drawer.style.bottom = Math.max(12, Math.round(window.innerHeight - br.top + 10)) + 'px';
+        drawer.style.top = 'auto';
+        return;
+      }
+    }
+    drawer.style.bottom = '156px';
+    drawer.style.top = 'auto';
+  }
+
+  function enhancePktsimBar(bar) {
+    if (!bar) return;
+    // Ensure .pnq-sim-bar clears two-row #pnq-sysmon (Master + Satellite) without clipping
+    var sysmon = document.getElementById('pnq-sysmon');
+    if (sysmon && !bar.dataset.pnqSysClear) {
+      var sr = sysmon.getBoundingClientRect();
+      if (sr.height > 0) {
+        var wantBottom = Math.round(window.innerHeight - sr.top + 8);
+        if (wantBottom > 48 && wantBottom < 120) {
+          bar.style.bottom = wantBottom + 'px';
+          bar.dataset.pnqSysClear = '1';
+          document.documentElement.style.setProperty('--pnq-ps-sys-shift', (wantBottom - 48) + 'px');
+        }
+      }
+    }
+    var right = bar.querySelector('.controls .right');
+    if (!right || right.querySelector('#pnq-ps-probe-btn')) return;
+    var btn = makeEl('button', 'pnq-np-btn pnq-ps-probebtn', 'Own packet');
+    btn.type = 'button';
+    btn.id = 'pnq-ps-probe-btn';
+    btn.title = 'Send active ICMP/TCP/UDP/DNS/HTTP/Trace probe & verify ACL hit delta';
+    btn.classList.toggle('pnq-np-btn--on', !!w4State.open);
+    btn.addEventListener('click', function () {
+      var drawer = ensurePktsimProbeDrawer();
       w4State.open = !w4State.open;
       drawer.hidden = !w4State.open;
-      ownBtn.classList.toggle('pnq-np-btn--on', w4State.open);
-      if (w4State.open && !w4State.targets.length) w4LoadTargets(panel);
+      btn.classList.toggle('pnq-np-btn--on', w4State.open);
+      if (w4State.open) {
+        positionProbeDrawer(drawer);
+        if (!w4State.targets.length) w4LoadTargets(drawer);
+      }
+    });
+    var saveBtn = right.querySelector('button[aria-label="Save recording"]');
+    if (saveBtn) right.insertBefore(btn, saveBtn);
+    else right.appendChild(btn);
+  }
+
+  function enhancePktsimEvents(evPanel) {
+    if (!evPanel || evPanel.querySelector('.pnq-ps-evsearch')) return;
+    var chips = evPanel.querySelector('.chips');
+    var tbody = evPanel.querySelector('.tbody');
+    if (!chips || !tbody) return;
+    var inp = makeEl('input', 'pnq-np-input pnq-ps-evsearch');
+    inp.type = 'search';
+    inp.placeholder = 'Search events...';
+    inp.setAttribute('aria-label', 'Search simulation events');
+    var applySearch = function () {
+      var q = inp.value.trim().toLowerCase();
+      tbody.querySelectorAll('.row').forEach(function (row) {
+        if (!q) { row.style.display = ''; return; }
+        var txt = (row.textContent || '').toLowerCase();
+        row.style.display = txt.indexOf(q) >= 0 ? '' : 'none';
+      });
     };
+    inp.addEventListener('input', applySearch);
+    inp.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && inp.value) {
+        inp.value = '';
+        applySearch();
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+    });
+    chips.appendChild(inp);
+    var moTimer = 0;
+    new MutationObserver(function () {
+      if (!inp.value || moTimer) return;
+      moTimer = setTimeout(function () { moTimer = 0; applySearch(); }, 40);
+    }).observe(tbody, { childList: true });
+  }
+
+  function collectPktsimPacket(pktPanel) {
+    var title = ((pktPanel.querySelector('.head .title') || {}).textContent || 'Packet').trim();
+    var sub = ((pktPanel.querySelector('.head .subtitle') || {}).textContent || '').trim();
+    var tabEl = pktPanel.querySelector('.tab.active');
+    var tab = tabEl ? (tabEl.textContent || '').trim() : '';
+    var hop = ((pktPanel.querySelector('.foot .hopcount') || {}).textContent || '').trim();
+    var layers = [];
+    pktPanel.querySelectorAll('.layer-card').forEach(function (card) {
+      var hdrEl = card.querySelector('summary, .layer-head, h4, header');
+      var lname = hdrEl ? (hdrEl.textContent || '').trim() : 'Layer';
+      var fields = [];
+      card.querySelectorAll('.fields tr, table tr').forEach(function (tr) {
+        var tds = tr.querySelectorAll('td, th');
+        if (tds.length >= 2) {
+          fields.push({
+            key: (tds[0].textContent || '').trim(),
+            value: (tds[1].textContent || '').trim(),
+            changed: tr.classList.contains('changed')
+          });
+        }
+      });
+      layers.push({ layer: lname, fields: fields });
+    });
+    var lines = [];
+    if (!layers.length) {
+      var body = pktPanel.querySelector('[role="tabpanel"]');
+      if (body) lines = (body.innerText || body.textContent || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+    }
+    return { title: title, subtitle: sub, tab: tab, hop: hop, layers: layers, lines: lines };
+  }
+
+  function pktsimPacketToMD(d) {
+    var out = ['# ' + d.title];
+    if (d.subtitle) out.push(d.subtitle);
+    if (d.tab || d.hop) out.push('**Tab:** ' + (d.tab || '-') + (d.hop ? ' · **Hop:** ' + d.hop : ''));
+    out.push('');
+    if (d.layers.length) {
+      d.layers.forEach(function (ly) {
+        out.push('## ' + ly.layer);
+        ly.fields.forEach(function (f) {
+          out.push('- **' + f.key + ':** `' + f.value + '`' + (f.changed ? ' *(changed)*' : ''));
+        });
+        out.push('');
+      });
+    } else if (d.lines.length) {
+      d.lines.forEach(function (ln) { out.push('- ' + ln); });
+    }
+    return out.join('\n').trim() + '\n';
+  }
+
+  function enhancePktsimPacket(pktPanel) {
+    if (!pktPanel || pktPanel.querySelector('.pnq-ps-pktbtn')) return;
+    var head = pktPanel.querySelector('.head');
+    if (!head) return;
+    var mdBtn = makeEl('button', 'pnq-np-btn pnq-ps-pktbtn', 'Copy MD');
+    mdBtn.type = 'button';
+    mdBtn.title = 'Copy decoded packet view as Markdown';
+    var jsBtn = makeEl('button', 'pnq-np-btn pnq-ps-pktbtn', 'Export JSON');
+    jsBtn.type = 'button';
+    jsBtn.title = 'Download decoded packet view as JSON';
+    mdBtn.addEventListener('click', function () {
+      copyText(pktsimPacketToMD(collectPktsimPacket(pktPanel)), mdBtn);
+    });
+    jsBtn.addEventListener('click', function () {
+      downloadFile('packet-detail-' + Date.now() + '.json', 'application/json', JSON.stringify(collectPktsimPacket(pktPanel), null, 2));
+    });
+    // Place in header empty space so .foot stays a single crisp row
+    var anchor = head.querySelector('.size, .close');
+    if (anchor) { head.insertBefore(mdBtn, anchor); head.insertBefore(jsBtn, anchor); }
+    else head.append(mdBtn, jsBtn);
+  }
+
+  function ensureWave4LabTasks(panel) {
+    if (!panel || panel.querySelector('.pnq-w4-bar')) {
+      if (panel) w4ApplyChallengeMasks(panel);
+      return;
+    }
+    var bar = makeEl('div', 'pnq-w4-bar');
+    var chalBtn = makeEl('button', 'pnq-np-btn', 'Challenge');
+    chalBtn.type = 'button';
+    chalBtn.id = 'pnq-w4-chal-toggle';
+    var sumBtn = makeEl('button', 'pnq-np-btn', 'Export Score MD');
+    sumBtn.type = 'button';
+    sumBtn.title = 'Export Challenge / Validation summary Markdown';
+    var score = makeEl('span', 'pnq-w4-score', 'Passed 0 / 0 · Attempts: 0');
+    bar.append(chalBtn, sumBtn, score);
+
+    var bodyEl = panel.querySelector('.pnq-lt-body');
+    if (bodyEl && bodyEl.parentNode) bodyEl.parentNode.insertBefore(bar, bodyEl);
+    else panel.appendChild(bar);
+
     chalBtn.onclick = function () {
       w4State.challenge = !w4State.challenge;
       chalBtn.classList.toggle('pnq-np-btn--on', w4State.challenge);
@@ -806,31 +886,7 @@
       lines.splice(3, 0, '- Score: **' + passed + ' / ' + arts.length + '**');
       downloadFile('challenge-summary.md', 'text/markdown', lines.join('\n') + '\n');
     };
-
-    var srcSel = drawer.querySelector('#pnq-w4-src');
-    var aclSel = drawer.querySelector('#pnq-w4-acl-node');
-    var dstInp = drawer.querySelector('#pnq-w4-dst');
-    var prSel = drawer.querySelector('#pnq-w4-proto');
-    var portInp = drawer.querySelector('#pnq-w4-port');
-    var cntInp = drawer.querySelector('#pnq-w4-cnt');
-    var sizeInp = drawer.querySelector('#pnq-w4-size');
-    var dfChk = drawer.querySelector('#pnq-w4-df');
-    var autoChk = drawer.querySelector('#pnq-w4-auto');
-    var sendBtn = drawer.querySelector('#pnq-w4-send');
-
-    srcSel.onchange = function () { w4State.srcId = srcSel.value; };
-    aclSel.onchange = function () { w4State.aclNodeId = aclSel.value; };
-    dstInp.oninput = function () { w4State.dst = dstInp.value; };
-    prSel.onchange = function () { w4State.proto = prSel.value; w4SyncControls(panel); };
-    portInp.oninput = function () { w4State.port = portInp.value; };
-    cntInp.oninput = function () { w4State.count = cntInp.value; };
-    sizeInp.oninput = function () { w4State.size = sizeInp.value; };
-    dfChk.onchange = function () { w4State.df = !!dfChk.checked; };
-    autoChk.onchange = function () { w4State.autoVerify = !!autoChk.checked; };
-    sendBtn.onclick = function () { w4SendProbe(panel); };
-
     w4ApplyChallengeMasks(panel);
-    w4RenderResult(panel);
   }
 
   function enhanceLabTasksPanel(panel) {
@@ -1025,16 +1081,7 @@
     }
   }
 
-  function ensureCss() {
-    if (document.getElementById('pnq-np-nh-css')) return;
-    var nhStyle = document.createElement('style');
-    nhStyle.id = 'pnq-np-nh-css';
-    nhStyle.textContent = '#pnq-nh-panel .pnq-np-bar { flex-wrap: nowrap !important; gap: 3px !important; } #pnq-nh-panel .pnq-np-input { flex: 1 1 60px !important; min-width: 50px !important; }';
-    (document.head || document.documentElement).appendChild(nhStyle);
-  }
-
   function enhanceAll() {
-    ensureCss();
     var ns = document.querySelector('.pnq-ns-panel');
     if (ns) enhanceNodeResourceGraph(ns);
 
@@ -1044,8 +1091,14 @@
     var lt = document.querySelector('.pnq-lt-panel');
     if (lt) enhanceLabTasksPanel(lt);
 
-    var nh = document.getElementById('pnq-nh-panel');
-    if (nh) enhanceNotifHistory(nh);
+    var psBar = document.querySelector('.pnq-sim-bar');
+    if (psBar) enhancePktsimBar(psBar);
+
+    var psEv = document.querySelector('.pnq-sim-events');
+    if (psEv) enhancePktsimEvents(psEv);
+
+    var psPkt = document.querySelector('.pnq-sim-packet');
+    if (psPkt) enhancePktsimPacket(psPkt);
 
     var sa = document.querySelector('.pnq-sa-panel');
     if (sa) attachTopClampObserver(sa);
@@ -1057,7 +1110,21 @@
     if (rc) enhanceRoceModal(rc);
   }
 
-  // Global Escape-to-close handler for open native panels (only closes topmost visible native panel)
+  // Capture-phase Escape handler so #pnq-ps-probe-drawer closes BEFORE pktsim intercepts Escape
+  window.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    var psDrawer = document.getElementById('pnq-ps-probe-drawer');
+    if (psDrawer && !psDrawer.hidden) {
+      w4State.open = false;
+      psDrawer.hidden = true;
+      var pb = document.getElementById('pnq-ps-probe-btn');
+      if (pb) pb.classList.remove('pnq-np-btn--on');
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+
+  // Global Escape-to-close handler for open native panels
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
     var active = document.activeElement;
@@ -1093,24 +1160,22 @@
   }
 
   window.__pnqNativePanels = {
-    version: '1.1.0',
+    version: '1.2.0',
     enhanceAll: enhanceAll,
     topMin: TOP_MIN,
     getWave4State: function () { return w4State; },
     openOwnPackets: function () {
-      var lt = document.querySelector('.pnq-lt-panel');
-      if (!lt) return false;
-      ensureWave4LabTasks(lt);
+      var drawer = ensurePktsimProbeDrawer();
       w4State.open = true;
-      var d = lt.querySelector('#pnq-w4-drawer');
-      var b = lt.querySelector('#pnq-w4-own-toggle');
-      if (d) d.hidden = false;
+      drawer.hidden = false;
+      positionProbeDrawer(drawer);
+      var b = document.getElementById('pnq-ps-probe-btn');
       if (b) b.classList.add('pnq-np-btn--on');
-      return w4LoadTargets(lt);
+      return w4LoadTargets(drawer);
     },
     sendProbe: function () {
-      var lt = document.querySelector('.pnq-lt-panel');
-      return lt ? w4SendProbe(lt) : Promise.resolve(null);
+      var drawer = document.getElementById('pnq-ps-probe-drawer');
+      return drawer ? w4SendProbe(drawer) : Promise.resolve(null);
     },
     toggleChallenge: function (on) {
       var lt = document.querySelector('.pnq-lt-panel');

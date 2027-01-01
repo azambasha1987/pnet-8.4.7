@@ -21,7 +21,6 @@ import sys
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 AZAM_DIR = os.path.abspath(os.path.join(SCRIPT_DIR, ".."))
 ENH_OVERLAY = os.path.join(AZAM_DIR, "overlays", "pnetlab-protocol-inspector-enhancements.js")
-FLOWSTITCH_OVERLAY = os.path.join(AZAM_DIR, "overlays", "pnet_flowstitch.py")
 
 JS_NETID_MARKER = "/* AZAM-PATCH:PI-NETID */"
 CSS_MARKER = "/* AZAM-PATCH:PI-CSS */"
@@ -736,25 +735,6 @@ def rollback(root="/", dry_run=False):
     return True
 
 
-def deploy_flowstitch(root="/", dry_run=False, check_mode=False):
-    """Deploy pure-stdlib pnet_flowstitch.py reference stitcher & diff engine."""
-    if not os.path.isfile(FLOWSTITCH_OVERLAY):
-        log(f"Missing overlay: {FLOWSTITCH_OVERLAY}", "WARN")
-        return False
-    dst = _rp(root, "/opt/unetlab/scripts/pnet_flowstitch.py")
-    src = open(FLOWSTITCH_OVERLAY, "r", encoding="utf-8").read().replace("\r\n", "\n")
-    cur = open(dst, "r", encoding="utf-8", errors="replace").read().replace("\r\n", "\n") if os.path.isfile(dst) else ""
-    if cur == src:
-        log("pnet_flowstitch.py synchronized.", "FIXED")
-        return True
-    if check_mode or dry_run:
-        log(f"{dst}: Needs pnet_flowstitch.py deployment ({'Check' if check_mode else 'Dry Run'}).", "WARN" if check_mode else "APPLIED")
-        return not check_mode
-    _atomic_write_text(dst, src, mode=0o755, www_chown=False)
-    log(f"Deployed {dst}.", "APPLIED")
-    return True
-
-
 def main():
     args = sys.argv[1:]
     check_mode = "--check" in args
@@ -773,9 +753,8 @@ def main():
     ok3 = patch_pi_css(root=root, dry_run=dry_run, check_mode=check_mode)
     ok4 = deploy_enhancements_js_and_index(root=root, dry_run=dry_run, check_mode=check_mode)
     ok5 = patch_prototracer_and_decode(root=root, dry_run=dry_run, check_mode=check_mode)
-    ok6 = deploy_flowstitch(root=root, dry_run=dry_run, check_mode=check_mode)
 
-    sys.exit(0 if (ok1 and ok3 and ok4 and ok5 and ok6) else 1)
+    sys.exit(0 if (ok1 and ok3 and ok4 and ok5) else 1)
 
 
 if __name__ == "__main__":

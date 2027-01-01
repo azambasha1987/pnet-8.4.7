@@ -230,7 +230,7 @@ html:not([data-azam-skin]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-moda
   color: var(--pnq-panel-fg) !important;
   border-color: var(--pnq-panel-border) !important;
 }
-html:not([data-azam-skin]) :is(.pnq-nw-head, .pnq-ov-p-head, .pi-bar, .bw-bar, .pnq-lt-header, .pnq-w4-bar, .pnq-nh-head, #pnq-ai-panel header, #pnq-netem-panel .hdr, .pnq-np-bar, .pnq-eve-shell-header) {
+html:not([data-azam-skin]) :is(.pnq-nw-head, .pnq-ov-p-head, .pi-bar, .bw-bar, .pnq-lt-header, .pnq-w4-bar, .pnq-ps-probe-head, #pnq-ai-panel header, #pnq-netem-panel .hdr, .pnq-np-bar, .pnq-eve-shell-header) {
   background: var(--pnq-head-bg) !important;
   color: var(--pnq-panel-fg) !important;
   border-color: var(--pnq-panel-border) !important;
@@ -256,7 +256,7 @@ html:not([data-azam-skin]) :is(.pnq-np-btn:not(.pnq-np-btn--on), .pnq-nw-hbtn:no
   color: var(--pnq-panel-fg) !important;
   border-color: var(--pnq-panel-border) !important;
 }
-html:not([data-azam-skin]) :is(.pnq-ov-mtab.is-on, .pi-w2-tab.is-on) {
+html:not([data-azam-skin]) :is(.pnq-ov-mtab.is-on) {
   background: var(--pnq-hover-bg) !important;
   color: var(--pnq-fg-strong) !important;
   border-color: var(--pnq-panel-border) !important;

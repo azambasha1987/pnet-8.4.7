@@ -2419,12 +2419,7 @@ def test_opt33_protocol_inspector_universal_fixes():
         evs = mod.make_decoder("bgp")(qinq, len(qinq), True, 1000.0)
         if not evs or evs[0].get("label") != "OPEN":
             return False, f"IPv6+QinQ BGP decode failed: {evs}"
-    fs_p = "/opt/unetlab/scripts/pnet_flowstitch.py"
-    if os.path.isfile(fs_p):
-        r_fs = subprocess.run([sys.executable, fs_p, "--selftest"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15)
-        if r_fs.returncode != 0:
-            return False, f"pnet_flowstitch.py --selftest failed: {(r_fs.stdout + r_fs.stderr).strip()}"
-    return True, "Protocol Inspector UI/ECMP/QinQ + IPv6 BGP/OSPFv3 decoder & flowstitch verified"
+    return True, "Protocol Inspector UI/ECMP/QinQ + IPv6 BGP/OSPFv3 decoder verified"
 
 
 def test_opt34_topology_overlays_universal_fixes():

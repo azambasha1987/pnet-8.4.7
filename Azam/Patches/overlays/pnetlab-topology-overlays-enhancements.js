@@ -21,10 +21,11 @@
   var ovMo = null;
   var ovScanning = false;
 
-  /* Wave 3: Device Tables state inside .pnq-ov-panel (zero idle timers/polls) */
+  /* Wave 3 (slimmed for 8.4.7): Unique ACL Hits, Syslog & Non-Cisco Firewall Tables inside .pnq-ov-panel (zero idle timers/polls).
+   * Duplicate Cisco Routes/ARP/NAT tables removed — use native 8.4.7 Packet Simulation Tables drawer (/pnq-pktsim.php). */
   var dtState = {
     mode: 'overlays', // 'overlays' | 'tables'
-    tab: 'routes',    // 'routes' | 'arp' | 'nat' | 'acl'
+    tab: 'acl',       // ACL-only (matches native 8.4.7 pktsim gap: syslog + hit delta + ASA/EOS/Linux)
     nodeId: '',
     nodeName: '',
     nodes: [],
@@ -534,7 +535,7 @@
     var body = {
       node_id: dtState.nodeId,
       node_name: dtState.nodeName,
-      tables: tables || ['routes', 'arp', 'nat', 'acl'],
+      tables: tables || ['acl'],
       pkt_fields: dtState.pktFields || undefined,
       acl_before: prevAcl || undefined,
       syslog_hits: dtState.syslogHits.length ? dtState.syslogHits : undefined,
@@ -670,37 +671,12 @@
       });
   }
   function dtRenderTableHtml(d) {
-    if (!d) return '<div style="padding:10px;opacity:0.8">Click <b>Read again</b> to fetch live tables from the selected node via consolemux.</div>';
+    if (!d) return '<div style="padding:10px;opacity:0.8">Click <b>Read again</b> to fetch live ACL / firewall rules via consolemux.</div>';
     if (!d.supported) {
       return '<div style="padding:10px"><span class="pnq-ov-dt-badge wire-only">Wire-only</span> ' +
-        'No CLI table parser for this device template. Use Network Watcher TAP capture for wire-only observations.</div>';
+        'No CLI ACL parser for this device template. Use native 8.4.7 Packet Simulation or Network Watcher TAP capture.</div>';
     }
-    if (dtState.tab === 'routes') {
-      var rts = Array.isArray(d.routes) ? d.routes : [];
-      if (!rts.length) return '<div style="padding:10px;opacity:0.8">No routes parsed.</div>';
-      return '<table class="pnq-ov-dt-tbl"><thead><tr><th>Prefix</th><th>Proto</th><th>AD/Metric</th><th>Next-hop</th><th>Iface</th></tr></thead><tbody>' +
-        rts.map(function (r) {
-          var adm = (r.ad != null || r.metric != null) ? ((r.ad != null ? r.ad : '-') + '/' + (r.metric != null ? r.metric : '-')) : '-';
-          return '<tr><td>' + dtEsc(r.prefix) + '</td><td>' + dtEsc(r.proto) + '</td><td>' + dtEsc(adm) + '</td><td>' + dtEsc(r.via) + '</td><td>' + dtEsc(r.iface) + '</td></tr>';
-        }).join('') + '</tbody></table>';
-    }
-    if (dtState.tab === 'arp') {
-      var arps = Array.isArray(d.arp) ? d.arp : [];
-      if (!arps.length) return '<div style="padding:10px;opacity:0.8">No ARP entries parsed.</div>';
-      return '<table class="pnq-ov-dt-tbl"><thead><tr><th>IP</th><th>MAC</th><th>Age</th><th>Iface</th><th>State</th></tr></thead><tbody>' +
-        arps.map(function (a) {
-          return '<tr><td>' + dtEsc(a.ip) + '</td><td>' + dtEsc(a.mac) + '</td><td>' + dtEsc(a.age) + '</td><td>' + dtEsc(a.iface) + '</td><td>' + dtEsc(a.state) + '</td></tr>';
-        }).join('') + '</tbody></table>';
-    }
-    if (dtState.tab === 'nat') {
-      var nats = Array.isArray(d.nat) ? d.nat : [];
-      if (!nats.length) return '<div style="padding:10px;opacity:0.8">No NAT translations active.</div>';
-      return '<table class="pnq-ov-dt-tbl"><thead><tr><th>Proto</th><th>Inside global</th><th>Inside local</th><th>Outside local</th><th>Outside global</th></tr></thead><tbody>' +
-        nats.map(function (n) {
-          return '<tr><td>' + dtEsc(n.proto) + '</td><td>' + dtEsc(n.inside_global) + '</td><td>' + dtEsc(n.inside_local) + '</td><td>' + dtEsc(n.outside_local) + '</td><td>' + dtEsc(n.outside_global) + '</td></tr>';
-        }).join('') + '</tbody></table>';
-    }
-    // Access lists
+    // Access lists & firewall rules (IOS/NX-OS/ASAv hitcnt=N, EOS, Linux iptables/nftables)
     var acls = Array.isArray(d.acls) ? d.acls : [];
     var m = d.acl_match || null;
     if (!acls.length) {
@@ -771,10 +747,7 @@
         '</details>';
     }
 
-    var subHtml = ['routes', 'arp', 'nat', 'acl'].map(function (t) {
-      var lbl = t === 'acl' ? 'Access lists' : (t === 'routes' ? 'Routes' : t.toUpperCase());
-      return '<button type="button" class="pnq-ov-chip' + (dtState.tab === t ? ' is-on' : '') + '" data-dtab="' + t + '">' + lbl + '</button>';
-    }).join('');
+    var subHtml = '<span class="pnq-ov-chip is-on">ACL &amp; Firewall</span>';
 
     wrap.innerHTML =
       '<div class="pnq-ov-dt-bar">' +
@@ -789,7 +762,7 @@
       matchHtml +
       '<div class="pnq-ov-dt-scroll">' + dtRenderTableHtml(dtState.data) + '</div>' +
       syslogHtml +
-      '<div class="pnq-ov-dt-foot">Cisco IOS/vIOS/IOL/EOS/ASAv, Linux &amp; VPCS. Other devices: wire-only observations.</div>';
+      '<div class="pnq-ov-dt-foot">Hit deltas, live syslog &amp; ASAv/EOS/iptables/nftables. Routes/ARP/MAC/VLAN/NAT: use native 8.4.7 Packet Simulation Tables.</div>';
 
     var sel = wrap.querySelector('#pnq-ov-dt-node');
     if (sel) sel.onchange = function () {
@@ -838,7 +811,7 @@
     tabs.className = 'pnq-ov-modetabs';
     tabs.innerHTML =
       '<button type="button" class="pnq-ov-mtab' + (dtState.mode === 'overlays' ? ' is-on' : '') + '" data-mode="overlays">Overlays</button>' +
-      '<button type="button" class="pnq-ov-mtab' + (dtState.mode === 'tables' ? ' is-on' : '') + '" data-mode="tables">Device Tables</button>';
+      '<button type="button" class="pnq-ov-mtab' + (dtState.mode === 'tables' ? ' is-on' : '') + '" data-mode="tables">ACL &amp; Firewall</button>';
     var wrap = document.createElement('div');
     wrap.className = 'pnq-ov-dt-wrap';
     head.insertAdjacentElement('afterend', tabs);
@@ -970,7 +943,7 @@
   window.__pnqOvOpenDeviceTables = function (opts) {
     opts = opts || {};
     dtState.mode = 'tables';
-    if (opts.tab) dtState.tab = String(opts.tab);
+    dtState.tab = 'acl';
     if (opts.nodeId) dtState.nodeId = String(opts.nodeId);
     if (opts.nodeName) dtState.nodeName = String(opts.nodeName);
     if (opts.pktFields) dtState.pktFields = opts.pktFields;

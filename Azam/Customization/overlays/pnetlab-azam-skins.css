@@ -1329,7 +1329,7 @@ html[data-azam-skin] :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pn
   border-color: var(--azam-border-strong) !important;
 }
 /* #2: Specular top-edge hairline on overlay panel headers */
-html[data-azam-skin] :is(.pnq-nw-head, .pnq-ov-p-head, .pi-bar, .bw-bar, .pnq-lt-header, .pnq-w4-bar, .pnq-nh-head, #pnq-ai-panel header, #pnq-netem-panel .hdr, .pnq-np-bar, .pnq-eve-shell-header) {
+html[data-azam-skin] :is(.pnq-nw-head, .pnq-ov-p-head, .pi-bar, .bw-bar, .pnq-lt-header, .pnq-w4-bar, .pnq-ps-probe-head, #pnq-ai-panel header, #pnq-netem-panel .hdr, .pnq-np-bar, .pnq-eve-shell-header) {
   background:
     linear-gradient(90deg, transparent, rgba(var(--azam-accent-rgb), 0.72), transparent) top / 100% 1px no-repeat,
     var(--azam-bg-1) !important;
@@ -1357,7 +1357,7 @@ html[data-azam-skin] :is(.pnq-np-btn:not(.pnq-np-btn--on), .pnq-nw-hbtn:not(.is-
   color: var(--azam-text) !important;
   border-color: var(--azam-border-strong) !important;
 }
-html[data-azam-skin] :is(.pnq-ov-mtab.is-on, .pi-w2-tab.is-on) {
+html[data-azam-skin] :is(.pnq-ov-mtab.is-on) {
   background: var(--azam-surface-2) !important;
   color: var(--azam-text) !important;
   border-color: var(--azam-border-strong) !important;

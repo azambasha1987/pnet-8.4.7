@@ -77,20 +77,12 @@
       "label": "Zero-blur Studio UI & 10+7 skins"
     },
     {
-      "id": "PACKET_FLOW_FLOWSTITCH",
-      "target_glob": "install-pnetlab-*-resolute.sh",
-      "description": "Verify installer hooks Azam/Patches (deploys overlays/pnet_flowstitch.py via patch-protocol-inspector.py for Wave 2 OSI/diff/journey inspection)",
-      "action": "bundle_hook_check",
-      "markers": ["Azam/Patches/apply-fixes.sh", "patch-protocol-inspector.py", "pnet_flowstitch.py"],
-      "label": "Packet flow stitcher (pnet_flowstitch.py)"
-    },
-    {
       "id": "PACKET_FLOW_ACLDECODE",
       "target_glob": "install-pnetlab-*-resolute.sh",
-      "description": "Verify installer hooks Azam/Patches (deploys overlays/pnet_acldecode.py via patch-topology-overlays.py for Wave 3 Device Tables & ACL matching)",
+      "description": "Verify installer hooks Azam/Patches (deploys overlays/pnet_acldecode.py via patch-topology-overlays.py for Wave 3 ACL/firewall matching & syslog)",
       "action": "bundle_hook_check",
       "markers": ["Azam/Patches/apply-fixes.sh", "patch-topology-overlays.py", "pnet_acldecode.py"],
-      "label": "Device Tables & ACL decoder (pnet_acldecode.py)"
+      "label": "ACL & Firewall decoder (pnet_acldecode.py)"
     }
   ]
 }

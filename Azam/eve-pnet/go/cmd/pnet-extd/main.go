@@ -465,13 +465,7 @@ func (s *server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/ext/bpf/start", s.handleBPFStart)
 	mux.HandleFunc("/api/ext/bpf/stop", s.handleBPFStop)
 
-	// Wave 1 & 2 Packet Flow Record, Events & PCAP export (inside existing Network Watcher / Protocol Inspector)
-	mux.HandleFunc("/api/ext/watch-record/start", s.handleWatchRecordStart)
-	mux.HandleFunc("/api/ext/watch-record/stop", s.handleWatchRecordStop)
-	mux.HandleFunc("/api/ext/watch-record/events", s.handleWatchRecordEvents)
-	mux.HandleFunc("/api/ext/watch-record/pcap", s.handleWatchRecordPCAP)
-
-	// Wave 3 Device Tables & opt-in ephemeral ACL syslog collector (Decision 2B)
+	// Wave 3 (slimmed): ACL/Firewall Tables & opt-in ephemeral ACL syslog collector (Decision 2B)
 	mux.HandleFunc("/api/ext/device-tables", s.handleDeviceTables)
 	mux.HandleFunc("/api/ext/acl-syslog/start", s.handleACLSyslogStart)
 	mux.HandleFunc("/api/ext/acl-syslog/stop", s.handleACLSyslogStop)

@@ -352,3 +352,69 @@ html:not([data-azam-skin])[data-theme-profile="solarized-light"] .pnq-w4-res pre
 html:not([data-azam-skin])[data-theme-profile="solarized-light"] .pnq-w4-chk { color: #073642 !important; }
 html:not([data-azam-skin])[data-theme-profile="solarized-light"] .pnq-w4-field,
 html:not([data-azam-skin])[data-theme-profile="solarized-light"] .pnq-w4-score { color: #586e75 !important; }
+
+/* 5. Native 8.4.7 Packet Simulation (.pnq-sim-*) overlays: Own-packet probe drawer, Event search & Packet Copy/JSON */
+.pnq-sim-panel.pnq-sim-events,
+.pnq-sim-panel.pnq-sim-packet {
+  bottom: calc(var(--pnq-sim-bar-height, 61px) + 51px + var(--pnq-ps-sys-shift, 0px)) !important;
+}
+.pnq-ps-probe-drawer .pnq-w4-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pnq-ps-probe-drawer {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--pnq-sim-bar-height, 82px) + 72px);
+  transform: translateX(-50%);
+  width: min(490px, calc(100vw - 24px));
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+  z-index: 100075 !important;
+  border: 1px solid var(--pnq-panel-border, rgba(148,163,184,0.38));
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+.pnq-ps-probe-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--pnq-panel-border, rgba(148,163,184,0.24));
+  font-weight: 600;
+  font-size: 11.5px;
+  cursor: move;
+  user-select: none;
+}
+.pnq-ps-probe-close {
+  margin-right: 0;
+  padding: 0 6px;
+}
+.pnq-ps-probebtn,
+.pnq-ps-pktbtn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 10.5px;
+  padding: 2px 7px;
+}
+.pnq-ps-evsearch {
+  flex: 1 1 110px;
+  min-width: 88px;
+  max-width: 170px;
+  height: 22px;
+  margin-left: auto;
+  font-size: 10.5px;
+  padding: 0 7px;
+}
+html:not([data-azam-skin]).pnq-light .pnq-ps-probe-drawer,
+html:not([data-azam-skin])[data-theme-profile="light"] .pnq-ps-probe-drawer,
+html:not([data-azam-skin])[data-theme-profile="harbor-blue"] .pnq-ps-probe-drawer {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+html:not([data-azam-skin])[data-theme-profile="solarized-light"] .pnq-ps-probe-drawer {
+  background: #fdf6e3 !important;
+  color: #073642 !important;
+  border-color: #d6ceb6 !important;
+}
