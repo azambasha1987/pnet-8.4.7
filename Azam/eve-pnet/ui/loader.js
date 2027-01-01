@@ -54,10 +54,10 @@ export function detectHostTheme() {
     if (prof === 'solarized-light') {
       return 'solarized-light';
     }
-    if (prof === 'light' || prof === 'high-contrast-light') {
+    if (prof === 'light' || prof === 'high-contrast-light' || prof === 'harbor-blue') {
       return 'light';
     }
-    if (prof === 'high-contrast' || prof === 'dark' || prof === 'macos-26-dark' || prof === 'ocean-teal') {
+    if (prof === 'high-contrast' || prof === 'dark' || prof === 'macos-26-dark' || prof === 'ocean-teal' || prof === 'mint-teal' || prof === 'mocha-dune' || prof === 'titanium-oled') {
       return 'dark';
     }
     const attrs = [

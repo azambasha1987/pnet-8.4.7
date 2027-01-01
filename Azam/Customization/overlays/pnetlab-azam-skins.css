@@ -146,7 +146,7 @@
   --azam-accent-2: #f59e0b;
   --azam-accent-rgb: 96, 165, 250;
   --azam-btn-bg: #2563eb;
-  --azam-btn-hov: #3b82f6;
+  --azam-btn-hov: #1d4ed8;
   --azam-on-btn: #ffffff;
   --azam-bg-deep: #061533;
   --azam-bg-1: #0a1d44;
@@ -312,6 +312,61 @@
   --pnq-alert-info-bg: rgba(var(--azam-accent-rgb), 0.14);
   --pnq-alert-info-fg: var(--azam-text);
   --pnq-alert-info-bd: var(--azam-border-strong);
+  --pnq-alert-warn-bg: rgba(245, 158, 11, 0.15);
+  --pnq-alert-warn-fg: var(--azam-warn);
+  --pnq-alert-warn-bd: rgba(245, 158, 11, 0.42);
+  --pnq-alert-danger-bg: rgba(244, 63, 94, 0.16);
+  --pnq-alert-danger-fg: var(--azam-err);
+  --pnq-alert-danger-bd: rgba(244, 63, 94, 0.42);
+
+  /* Prevent underlying stock light-profile base vars from leaking into dark Studio skins */
+  --pnq-panel-surface: var(--azam-surface);
+  --pnq-panel-fg: var(--azam-text);
+  --pnq-panel-fg-muted: var(--azam-text-dim);
+  --pnq-panel-border: var(--azam-border-strong);
+  --pnq-surface-header: var(--azam-bg-1);
+  --pnq-surface-footer: var(--azam-bg-1);
+  --pnq-surface-input: var(--azam-bg-deep);
+  --pnq-surface-hover: var(--azam-surface-2);
+  --pnq-text-strong: var(--azam-text);
+  --pnq-accent-foreground: var(--azam-on-btn);
+  --pnq-accent-ring: rgba(var(--azam-accent-rgb), 0.32);
+  --pnq-button: var(--azam-btn-bg);
+  --pnq-button-hover: var(--azam-btn-hov);
+  --pnq-on-button: var(--azam-on-btn);
+  --pnq-danger: var(--azam-err);
+  --pnq-danger-soft: rgba(244, 63, 94, 0.16);
+  --pnq-ok: var(--azam-ok);
+  --pnq-warn: var(--azam-warn);
+  --pnq-folder: #e3c063;
+  --pnq-knob: var(--azam-text);
+  --pnq-labs-link: var(--azam-accent);
+  --pnq-chrome-sidebar-hover: var(--azam-surface-2);
+  --pnq-chrome-sidebar-active: rgba(var(--azam-accent-rgb), 0.18);
+  --pnq-chrome-sidebar-muted: var(--azam-text-dim);
+  --pnq-chrome-sidebar-sizebar-bg: var(--azam-border-strong);
+  --pnq-chrome-sidebar-divider: var(--azam-border);
+  --pnq-shadow-panel-ambient: 0 18px 48px rgba(0, 0, 0, 0.45);
+  --pnq-shadow-panel-contact: 0 2px 6px rgba(0, 0, 0, 0.30);
+  --labs-gradient-start: var(--azam-surface);
+  --labs-gradient-end: var(--azam-surface);
+  --labs-chrome-start: var(--azam-bg-1);
+  --labs-chrome-end: var(--azam-bg-1);
+  --pnq-loader-bg: var(--azam-bg-deep);
+  --pnq-loader-track: rgba(255, 255, 255, 0.10);
+  --pnq-loader-track-border: var(--azam-border);
+  --pnq-loader-track-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.38);
+  --pnq-loader-logo-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
+  --pnq-loader-bar: var(--azam-btn-bg);
+  --pnq-loader-bar-shadow: none;
+
+  /* Mirror login text tokens at :root so /login/ never flashes dark text before DOMContentLoaded */
+  --lg-text: var(--azam-text);
+  --lg-text-dim: var(--azam-text-dim);
+  --lg-accent: var(--azam-accent);
+  --lg-photo-text: var(--azam-text);
+  --lg-photo-text-dim: var(--azam-text-dim);
+  --lg-photo-accent: var(--azam-accent);
 
   --pnq-boot-bg: var(--azam-bg-deep);
   background: var(--azam-bg-deep);

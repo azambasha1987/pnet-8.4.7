@@ -50,12 +50,12 @@
 }
 
 /* 2. Theme-aware contrast fixes (Light, Solarized Light, High Contrast Light) */
-html:not([data-azam-skin]):is(.pnq-light, [data-theme-profile="light"], [data-theme-profile="high-contrast-light"]) .pnq-ns-line--mem,
+html:not([data-azam-skin]):is(.pnq-light, [data-theme-profile="light"], [data-theme-profile="high-contrast-light"], [data-theme-profile="harbor-blue"]) .pnq-ns-line--mem,
 html[data-theme="light"] .pnq-ns-line--mem,
 .pnq-theme-light .pnq-ns-line--mem {
   stroke: #1c7c34 !important;
 }
-html:not([data-azam-skin]):is(.pnq-light, [data-theme-profile="light"], [data-theme-profile="high-contrast-light"]) .pnq-ns-area--mem,
+html:not([data-azam-skin]):is(.pnq-light, [data-theme-profile="light"], [data-theme-profile="high-contrast-light"], [data-theme-profile="harbor-blue"]) .pnq-ns-area--mem,
 html[data-theme="light"] .pnq-ns-area--mem,
 .pnq-theme-light .pnq-ns-area--mem {
   fill: #1c7c34 !important;
@@ -80,7 +80,7 @@ body.pnq-dark .pnq-ns-dot--mem {
   color: var(--pnq-fg-strong, #c9d1d9) !important;
   border: 1px solid var(--pnq-panel-border, #444c56) !important;
 }
-html:not([data-azam-skin]):is(.pnq-light, [data-theme-profile="light"], [data-theme-profile="high-contrast-light"]) #pnq-ai-foot button.plan {
+html:not([data-azam-skin]):is(.pnq-light, [data-theme-profile="light"], [data-theme-profile="high-contrast-light"], [data-theme-profile="harbor-blue"]) #pnq-ai-foot button.plan {
   background: var(--pnq-hover-bg, #eaeef2) !important;
   color: var(--pnq-fg-strong, #1f2328) !important;
   border: 1px solid var(--pnq-panel-border, #d0d7de) !important;
@@ -317,24 +317,24 @@ html:not([data-azam-skin])[data-theme-profile="solarized-light"] .pnq-np-headbtn
   font-size: 10px;
   color: var(--pnq-fg-dim, #94a3b8);
 }
-/* Strictly scoped Light & Solarized Light overrides (NO html:not([data-azam-skin]):is(.pnq-light, [data-theme-profile="light"], [data-theme-profile="high-contrast-light"]) trap!) */
-html:not([data-azam-skin]).pnq-light .pnq-w4-bar, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-bar {
+/* Strictly scoped Light, Harbor Blue & Solarized Light overrides (NO broad light-profile catch-all trap!) */
+html:not([data-azam-skin]).pnq-light .pnq-w4-bar, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-bar, html:not([data-azam-skin])[data-theme-profile="harbor-blue"] .pnq-w4-bar{
   background: #f1f5f9 !important; border-bottom-color: #cbd5e1 !important; color: #0f172a !important;
 }
-html:not([data-azam-skin]).pnq-light .pnq-w4-drawer, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-drawer {
+html:not([data-azam-skin]).pnq-light .pnq-w4-drawer, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-drawer, html:not([data-azam-skin])[data-theme-profile="harbor-blue"] .pnq-w4-drawer{
   background: #ffffff !important; color: #0f172a !important; border-bottom-color: #cbd5e1 !important;
 }
-html:not([data-azam-skin]).pnq-light .pnq-w4-ctrl, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-ctrl,
-html:not([data-azam-skin]).pnq-light .pnq-w4-res, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-res {
+html:not([data-azam-skin]).pnq-light .pnq-w4-ctrl, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-ctrl, html:not([data-azam-skin])[data-theme-profile="harbor-blue"] .pnq-w4-ctrl,
+html:not([data-azam-skin]).pnq-light .pnq-w4-res, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-res, html:not([data-azam-skin])[data-theme-profile="harbor-blue"] .pnq-w4-res{
   background: #f8fafc !important; color: #0f172a !important; border-color: #cbd5e1 !important;
 }
-html:not([data-azam-skin]).pnq-light .pnq-w4-res pre, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-res pre,
-html:not([data-azam-skin]).pnq-light .pnq-w4-chk, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-chk { color: #0f172a !important; }
-html:not([data-azam-skin]).pnq-light .pnq-w4-field, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-field,
-html:not([data-azam-skin]).pnq-light .pnq-w4-score, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-score { color: #475569 !important; }
-html:not([data-azam-skin]).pnq-light .pnq-w4-badge.ok, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-badge.ok { color: #166534 !important; background: #dcfce7 !important; }
-html:not([data-azam-skin]).pnq-light .pnq-w4-badge.fail, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-badge.fail { color: #991b1b !important; background: #fee2e2 !important; }
-html:not([data-azam-skin]).pnq-light .pnq-w4-badge.info, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-badge.info { color: #0369a1 !important; background: #e0f2fe !important; }
+html:not([data-azam-skin]).pnq-light .pnq-w4-res pre, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-res pre, html:not([data-azam-skin])[data-theme-profile="harbor-blue"] .pnq-w4-res pre,
+html:not([data-azam-skin]).pnq-light .pnq-w4-chk, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-chk, html:not([data-azam-skin])[data-theme-profile="harbor-blue"] .pnq-w4-chk{ color: #0f172a !important; }
+html:not([data-azam-skin]).pnq-light .pnq-w4-field, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-field, html:not([data-azam-skin])[data-theme-profile="harbor-blue"] .pnq-w4-field,
+html:not([data-azam-skin]).pnq-light .pnq-w4-score, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-score, html:not([data-azam-skin])[data-theme-profile="harbor-blue"] .pnq-w4-score{ color: #475569 !important; }
+html:not([data-azam-skin]).pnq-light .pnq-w4-badge.ok, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-badge.ok, html:not([data-azam-skin])[data-theme-profile="harbor-blue"] .pnq-w4-badge.ok{ color: #166534 !important; background: #dcfce7 !important; }
+html:not([data-azam-skin]).pnq-light .pnq-w4-badge.fail, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-badge.fail, html:not([data-azam-skin])[data-theme-profile="harbor-blue"] .pnq-w4-badge.fail{ color: #991b1b !important; background: #fee2e2 !important; }
+html:not([data-azam-skin]).pnq-light .pnq-w4-badge.info, html:not([data-azam-skin])[data-theme-profile="light"] .pnq-w4-badge.info, html:not([data-azam-skin])[data-theme-profile="harbor-blue"] .pnq-w4-badge.info{ color: #0369a1 !important; background: #e0f2fe !important; }
 html:not([data-azam-skin])[data-theme-profile="solarized-light"] .pnq-lt-panel {
   background: #fdf6e3 !important; color: #073642 !important; border-color: #d6ceb6 !important;
 }

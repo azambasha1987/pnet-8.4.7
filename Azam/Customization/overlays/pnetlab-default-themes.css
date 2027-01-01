@@ -6,7 +6,7 @@
    ============================================================================ */
 
 /* ----------------------------------------------------------------------------
-   1. Explicit built-in profile tokens (all 7 distinct profiles + root panel sync)
+   1. Explicit built-in profile tokens (all 10 visible profiles + root panel sync)
    ---------------------------------------------------------------------------- */
 
 :root:not([data-azam-skin])[data-theme-profile="light"],
@@ -106,7 +106,7 @@ html:not([data-azam-skin])[data-theme-profile="macos-26-dark"] :is(.pnq-lt-backd
   --pnq-accent-soft: rgba(96, 165, 250, 0.20);
   --pnq-primary-btn-bg: #2563eb;
   --pnq-primary-btn-fg: #ffffff;
-  --pnq-primary-btn-hover-bg: #3b82f6;
+  --pnq-primary-btn-hover-bg: #1d4ed8;
   color-scheme: dark;
 }
 
@@ -167,7 +167,64 @@ html:not([data-azam-skin])[data-theme-profile="high-contrast-light"] :is(.pnq-lt
   color-scheme: light;
 }
 
-/* Unified overlay panel parity + global tbody transparency across ALL 7 built-in themes */
+:root:not([data-azam-skin])[data-theme-profile="harbor-blue"],
+html:not([data-azam-skin])[data-theme-profile="harbor-blue"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
+html:not([data-azam-skin])[data-theme-profile="harbor-blue"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+  --pnq-panel-bg: #ffffff;
+  --pnq-panel-fg: #14233a;
+  --pnq-panel-border: #cbd8e8;
+  --pnq-head-bg: #e8f0fb;
+  --pnq-input-bg: #ffffff;
+  --pnq-hover-bg: #dfe9f8;
+  --pnq-fg-strong: #0c1829;
+  --pnq-fg-dim: #4c5f78;
+  --pnq-accent: #245bc5;
+  --pnq-accent-soft: rgba(36, 91, 197, 0.14);
+  --pnq-primary-btn-bg: #245bc5;
+  --pnq-primary-btn-fg: #ffffff;
+  --pnq-primary-btn-hover-bg: #19479f;
+  color-scheme: light;
+}
+
+:root:not([data-azam-skin])[data-theme-profile="mocha-dune"],
+html:not([data-azam-skin])[data-theme-profile="mocha-dune"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
+html:not([data-azam-skin])[data-theme-profile="mocha-dune"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+  --pnq-panel-bg: #1a1514;
+  --pnq-panel-fg: #f1e6da;
+  --pnq-panel-border: #8a7462;
+  --pnq-head-bg: #251d1b;
+  --pnq-input-bg: #120e0d;
+  --pnq-hover-bg: #2c2320;
+  --pnq-fg-strong: #faf3eb;
+  --pnq-fg-dim: #b9a796;
+  --pnq-accent: #e2a376;
+  --pnq-accent-soft: rgba(226, 163, 118, 0.18);
+  --pnq-primary-btn-bg: #e2a376;
+  --pnq-primary-btn-fg: #19100c;
+  --pnq-primary-btn-hover-bg: #ecb58e;
+  color-scheme: dark;
+}
+
+:root:not([data-azam-skin])[data-theme-profile="titanium-oled"],
+html:not([data-azam-skin])[data-theme-profile="titanium-oled"] .pnq-canvas-flow.pnq-canvas-flow.pnq-canvas-flow,
+html:not([data-azam-skin])[data-theme-profile="titanium-oled"] :is(.pnq-lt-backdrop, .pnq-lt-panel, .pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
+  --pnq-panel-bg: #101013;
+  --pnq-panel-fg: #f4f4f5;
+  --pnq-panel-border: #74747e;
+  --pnq-head-bg: #19191d;
+  --pnq-input-bg: #060608;
+  --pnq-hover-bg: #1f1f24;
+  --pnq-fg-strong: #ffffff;
+  --pnq-fg-dim: #a1a1aa;
+  --pnq-accent: #38bdf8;
+  --pnq-accent-soft: rgba(56, 189, 248, 0.18);
+  --pnq-primary-btn-bg: #38bdf8;
+  --pnq-primary-btn-fg: #09090b;
+  --pnq-primary-btn-hover-bg: #7dd3fc;
+  color-scheme: dark;
+}
+
+/* Unified overlay panel parity + global tbody transparency across ALL 10 visible built-in themes */
 html:not([data-azam-skin]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel, .pnq-ns-panel, .pnq-sa-panel, #pnq-nh-panel, #pnq-roce-modal, #pnq-netem-panel, #pnq-ai-panel, .pnq-eve-panel-shell) {
   background: var(--pnq-panel-bg) !important;
   color: var(--pnq-panel-fg) !important;
@@ -212,12 +269,12 @@ html:not([data-azam-skin]):is([data-theme-profile="high-contrast"], [data-theme-
   border-width: 1.5px !important;
   border-color: var(--pnq-panel-border) !important;
 }
-html:not([data-azam-skin]):is([data-theme-profile="light"], [data-theme-profile="solarized-light"], [data-theme-profile="high-contrast-light"]) :is(.pnq-lt-panel, .pnq-lt-body, .pnq-lt-content, .pnq-lt-sidebar, .pnq-lt-footer, .pnq-lt-header) {
+html:not([data-azam-skin]):is([data-theme-profile="light"], [data-theme-profile="solarized-light"], [data-theme-profile="high-contrast-light"], [data-theme-profile="harbor-blue"]) :is(.pnq-lt-panel, .pnq-lt-body, .pnq-lt-content, .pnq-lt-sidebar, .pnq-lt-footer, .pnq-lt-header) {
   background-color: var(--pnq-panel-bg) !important;
   color: var(--pnq-panel-fg) !important;
   border-color: var(--pnq-panel-border) !important;
 }
-html:not([data-azam-skin]):is([data-theme-profile="light"], [data-theme-profile="solarized-light"], [data-theme-profile="high-contrast-light"]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel) :is(input, select, textarea, option):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+html:not([data-azam-skin]):is([data-theme-profile="light"], [data-theme-profile="solarized-light"], [data-theme-profile="high-contrast-light"], [data-theme-profile="harbor-blue"]) :is(.pnq-nw-panel, .pnq-ov-panel, .pi-modal, .bw-modal, .pnq-lt-panel) :is(input, select, textarea, option):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
   background-color: var(--pnq-input-bg) !important;
   color: var(--pnq-panel-fg) !important;
   border-color: var(--pnq-panel-border) !important;
