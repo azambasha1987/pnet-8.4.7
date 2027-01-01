@@ -381,6 +381,19 @@ def run_dry():
             "opt/unetlab/html/assets-common/js/pnetlab-default-themes.js",
         ):
             assert not os.path.exists(os.path.join(tmp, rel_asset)), f"Leftover asset after --rollback: {rel_asset}"
+
+        # 5. Satellite role guard skips UI overlay installation cleanly unless --force-satellite is passed
+        os.makedirs(os.path.join(tmp, "etc/pnetlab"), exist_ok=True)
+        with open(os.path.join(tmp, "etc/pnetlab/role.conf"), "w", encoding="utf-8", newline="\n") as rf:
+            rf.write("role = satellite\n")
+        sat_rc = subprocess.run([sys.executable, INSTALLER, "--root", tmp, "--apply"], check=False).returncode
+        assert sat_rc == 0, f"Expected RC=0 skip on role=satellite, got {sat_rc}"
+        assert not os.path.exists(os.path.join(tmp, "opt/unetlab/html/assets-common/css/pnetlab-azam-skins.css")), "Satellite role must skip UI overlays"
+        sat_chk = subprocess.run([sys.executable, INSTALLER, "--root", tmp, "--check"], check=False).returncode
+        assert sat_chk == 0, f"Expected RC=0 --check skip on role=satellite, got {sat_chk}"
+        subprocess.run([sys.executable, INSTALLER, "--root", tmp, "--apply", "--force-satellite"], check=True)
+        assert os.path.isfile(os.path.join(tmp, "opt/unetlab/html/assets-common/css/pnetlab-azam-skins.css")), "--force-satellite should install overlays"
+        subprocess.run([sys.executable, INSTALLER, "--root", tmp, "--rollback"], check=True)
     print("[PASS] DRY suite passed cleanly.")
 
 

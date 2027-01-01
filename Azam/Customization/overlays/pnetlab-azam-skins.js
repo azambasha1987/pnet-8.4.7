@@ -703,9 +703,9 @@
       viewEl.addEventListener('click', function (ev) {
         if (!ev.target || !ev.target.closest) return;
         if (ev.target.closest('#azam-quick-preview')) return;
-        var el = ev.target.closest('tr[data-labpath], [data-lab-select], [data-lab-path]');
+        var el = ev.target.closest('tr[data-labpath], [data-lab-select]');
         if (!el) return;
-        var p = el.getAttribute('data-labpath') || el.getAttribute('data-lab-select') || el.getAttribute('data-lab-path') || '';
+        var p = el.getAttribute('data-labpath') || el.getAttribute('data-lab-select') || '';
         if (!p) return;
         var nmEl = el.querySelector('.pnq-labs__card-title, strong');
         var nm = (nmEl ? nmEl.textContent.trim() : '') || (p.split('/').pop() || p).replace(/\.unl$/i, '');

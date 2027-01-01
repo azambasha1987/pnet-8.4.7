@@ -60,6 +60,21 @@ def log(msg, tag="INFO"):
     print(f"[{tag}] {msg}")
 
 
+ROLE_CONF_PATH = "/etc/pnetlab/role.conf"
+
+
+def is_satellite_role(root="/"):
+    """Return True when <root>/etc/pnetlab/role.conf explicitly declares role = satellite."""
+    rp = _rp(root, ROLE_CONF_PATH)
+    if not os.path.isfile(rp):
+        return False
+    try:
+        raw = open(rp, "r", encoding="utf-8", errors="ignore").read()
+        return bool(re.search(r"(?m)^[ \t]*role[ \t]*=[ \t]*satellite[ \t]*$", raw, re.I))
+    except Exception:
+        return False
+
+
 def _rp(root, abs_path):
     if root == "/":
         return abs_path
@@ -408,6 +423,7 @@ def main():
     group.add_argument("--dry-run", action="store_true", help="Preview changes without writing")
     group.add_argument("--rollback", action="store_true", help="Cleanly remove Azam/Customization hooks and files")
     parser.add_argument("--default-skin", default=None, choices=VALID_SKINS, help="Optional default skin for fresh browsers (preserves existing choice when omitted)")
+    parser.add_argument("--force-satellite", action="store_true", help="Apply/check UI overlays even when /etc/pnetlab/role.conf sets role = satellite")
     parser.add_argument("--root", default="/", help="Target root filesystem (default: /)")
     args = parser.parse_args()
 
@@ -415,6 +431,10 @@ def main():
     if args.rollback:
         ok = rollback(root=args.root, dry_run=False)
         sys.exit(0 if ok else 1)
+
+    if not args.force_satellite and is_satellite_role(args.root):
+        log(f"Skipping UI overlays: {ROLE_CONF_PATH} declares role = satellite (pass --force-satellite to override).", "SKIP")
+        sys.exit(0)
 
     if not (args.apply or args.check or args.dry_run):
         args.check = True
