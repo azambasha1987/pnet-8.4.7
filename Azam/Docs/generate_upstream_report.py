@@ -395,8 +395,8 @@ def parse_markdown_to_docx(md_path, docx_path):
     add_callout(doc, "[EXECUTIVE DOSSIER METADATA]",
         "Target Platform: PNetLab v8.4.7resolute1 (Ubuntu 26.04 LTS 'Resolute')\n"
         "Multi-Node Cluster Topology: Master Controller + Satellite Compute Nodes (1..5)\n"
-        "Audited Scope: Active 8.4.7resolute1 Stock Bugs (incl. nat0 postup typo) + Solution 1 Self-Healing + 36-Point Suite\n"
-        "Author: Azam Basha (AzamLabs) | Prepared For: Upstream Core Development Team | Date: December 2026",
+        "Audited Scope: Active 8.4.7resolute1 Stock Bugs (nat0 postup typo resolved in 8.4.7) + Solution 1 Self-Healing + 40-Point Suite\n"
+        "Author: Azam Basha (AzamLabs) | Prepared For: Upstream Core Development Team | Date: January 2027",
         bg="F1F5F9", border_color="1B365D")
 
     sections = re.split(r'(?m)^## ', md_text)

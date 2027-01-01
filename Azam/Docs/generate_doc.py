@@ -261,7 +261,7 @@ def build_offline_install_doc(output_path):
     p_meta = doc.add_paragraph()
     p_meta.paragraph_format.space_before = Pt(0)
     p_meta.paragraph_format.space_after = Pt(14)
-    r_meta = p_meta.add_run("Author: Azam Basha (AzamLabs) • Release: PNETLab Go Production v8.4.7 (\"Resolute\", 8.4.7resolute1) • December 2026")
+    r_meta = p_meta.add_run("Author: Azam Basha (AzamLabs) • Release: PNETLab Go Production v8.4.7 (\"Resolute\", 8.4.7resolute1) • January 2027")
     r_meta.font.name = 'Segoe UI'
     r_meta.font.size = Pt(9)
     r_meta.font.italic = True
@@ -300,7 +300,7 @@ def build_offline_install_doc(output_path):
     
     add_bullet(doc, 
         "Central management plane. Serves external Web UI, REST API, and WebSocket console traffic on TCP :443 (HTTPS/WSS) and :80 (HTTP -> HTTPS redirect) — "
-        "handled directly by pnetlab-webd.socket in Pure Go TLS mode on fresh installs, or by Apache reverse-proxying to internal loopback listeners 127.0.0.1:8029 (HTTP backend) and 127.0.0.1:8024 (console/labstate) on upgraded hosts. "
+        "handled directly by pnetlab-webd.socket in Pure Go TLS mode on stock 8.4.7 installs (legacy Apache fronts are stopped/disabled by the installer during handover), or by pnet-extd in sidecar/proxy mode forwarding to pnetlab-webd on loopback 127.0.0.1:8443/8080 (with local plain-HTTP calls such as the MCP bridge using 127.0.0.1:8024). "
         "Also hosts the SQLite database (/var/lib/pnetlab/db/pnetlab.db), Guacamole daemon (guacd), cluster deb staging (/opt/unetlab/data/satellite), PSK/SSH keys (/etc/pnetlab/cluster/), and node placement scheduler.",
         bold_prefix="• Master Node (Controller): ")
     
@@ -314,8 +314,8 @@ def build_offline_install_doc(output_path):
 """+---------------------------------------------------------------------------------------+
 |                                MASTER NODE (Controller)                               |
 |  IP: 192.168.1.23 (Example) • Role: role = master (/etc/pnetlab/role.conf)           |
-|  • External Web/WSS (:443/:80)           • Loopback Internal (:8024 console / :8029)  |
-|  • Pure Go TLS or Apache Reverse Proxy   • Local SQLite DB (/var/lib/pnetlab/db/)     |
+|  • External Web/WSS (:443/:80)           • Loopback Internal (:8024; :8443/:8080 extd)|
+|  • Pure Go TLS or pnet-extd Proxy        • Local SQLite DB (/var/lib/pnetlab/db/)     |
 |  • Cluster Manager & PSK (/etc/pnetlab/cluster/) • Deb Staging (/opt/unetlab/data/sat)|
 +-------------------------------------------+-------------------------------------------+
                                             |
@@ -341,8 +341,8 @@ def build_offline_install_doc(output_path):
         ["TCP 443 / 80 (HTTPS/WSS)", "Client Browser & Satellite", "Master Node", "Web UI, REST API, and WSS console/labstate proxy; Satellite join handshake (/cluster/api.php?action=join). Port 80 redirects to 443."],
         ["TCP 9050 (Cluster RPC)", "Master Node", "Satellite Node", "Cluster RPC execution, telemetry, and proxied console listener managed by pnetlab-execd on Satellite"],
         ["TCP 22 (SSH/rrsync)", "Master Node", "Satellite Node", "Synchronization of images, icons, templates, and cluster deb pushes (SSH key restricted via rrsync to /opt/unetlab)"],
-        ["UDP 51820 (WireGuard, optional)", "Master Node", "Satellite Node", "Optional encrypted Secure tunnel for satellite lab links and browser consoles (wg_net in 8.4.6+)"],
-        ["127.0.0.1:8024 / :8029 (:8443/:8080)", "Local Host Only", "Local Host Only", "Loopback-only pnetlab-webd console/labstate (:8024) and internal HTTP backend (:8029; or 127.0.0.1:8443/8080 override when eve-pnet pnet-extd owns :443/:80); NEVER exposed on LAN"]
+        ["UDP 51820 (WireGuard, optional)", "Master Node", "Satellite Node", "Optional encrypted Secure tunnel for satellite lab links and browser consoles (wg_net in 8.4.6+ / 8.4.7)"],
+        ["127.0.0.1:8024 (:8443/:8080 w/ extd)", "Local Host Only", "Local Host Only", "Loopback-only pnetlab-webd plain-HTTP listener (:8024 for local callers/MCP bridge; plus 127.0.0.1:8443/8080 override when eve-pnet pnet-extd owns :443/:80); NEVER exposed on LAN"]
     ]
     add_data_table(doc, port_headers, port_rows, col_widths=[1.5, 1.2, 1.2, 2.6])
 
@@ -376,12 +376,12 @@ find . -maxdepth 5 -type f \( -name '*.sh' -o -name '*.py' -o -name 'pnet-qemu-w
     add_paragraph(doc, "Execute the production installation script on the Master host (reboots automatically on completion; supported flags: --no-reboot, --unsigned-dev-bundle, --force-reinstall):")
     add_code_block(doc, "sudo bash install-pnetlab-8.4.7-resolute.sh")
     add_callout(doc, "[AUTOMATED] Pre-Verify Patches + Post-Verify Skins & eve-pnet Pipeline (Azam/)",
-        "Right before Step 14 (\"Checking the engine database...\"), the installer triggers Azam/Patches/apply-fixes.sh "
+        "At the start of Step 14 (before \"Checking the engine database...\"), the installer triggers Azam/Patches/apply-fixes.sh "
         "(invoking apply-fixes.py and apply-optimizations.sh). After all upstream verification checks pass (keeping webd_holds_web_ports intact), "
-        "it runs Azam/Customization/scripts/install-azam-skins.py --apply (staging /usr/local/lib/pnet-azam-customization/ and preserving stock themes by default unless --default-skin is passed) "
-        "and Azam/eve-pnet/apply-eve-pnet.sh (deploying pnet-extd on :443/:80 with /etc/pnetlab/role.conf auto-detection and APT self-healing). "
+        "it runs Azam/Customization/scripts/install-azam-skins.py --apply (staging /usr/local/lib/pnet-azam-customization/, auto-skipped on role = satellite, and preserving stock themes by default unless --default-skin is passed) "
+        "and Azam/eve-pnet/apply-eve-pnet.sh (deploying pnet-extd on :443/:80 and pnet-airmesh in sidecar mode with /etc/pnetlab/role.conf auto-detection and APT self-healing). "
         "Azam/Patches also stages /usr/local/lib/pnet-azam-patches/, /usr/local/sbin/pnet-azam-selfheal (flock-serialized + stale backup purging on package upgrades), "
-        "/etc/apt/apt.conf.d/99-pnetlab-azam-patches (DPkg::Post-Invoke), and pnet-azam-postupgrade.path watching pnetlab-go*.list, lvm2*.list, apport.list, and qemu-system-x86*.list. "
+        "/etc/apt/apt.conf.d/99-pnetlab-azam-patches (DPkg::Post-Invoke), and pnet-azam-postupgrade.path watching pnetlab-go*.list, pnetlab-go-docker*.list, lvm2*.list, apport.list, and qemu-system-x86*.list. "
         "Key fixes include Pure Go TLS/proxy reconciliation, ELF .gopclntab export limit & internal/labname path validator patching (dots, spaces, '&', symbols), "
         "rebased 8.4.7 config_*.py overlays, zz-pnetlab-qemu.conf sysctl precedence, pnet-post-ovfstartup.sh KVM halt_poll_ns=0 tuning, 80-ifupdown.rules dracut/initramfs cleanup, "
         "SQLite WAL ownership, 5-minute pnet-lab-sanitizer.timer & 2-minute pnet-sat-orphan-cleanup.timer, cache=none nxosv9k RAM optimization & pnet-qemu-wrapper, "
@@ -394,7 +394,7 @@ find . -maxdepth 5 -type f \( -name '*.sh' -o -name '*.py' -o -name 'pnet-qemu-w
         ["[4/14] – [6/14]", "OS Libs, Compat & Docker", "Installs base Ubuntu libs + qemu-system-x86, side-loads libssl1.1 + lib32gcc1 dummy, and installs Docker CE ('resolute')."],
         ["[7/14] – [9/14]", "PNetLab Deps, QEMU & guacd", "Installs local pnetlab-go & pnetlab-go-docker packages, floors kernel + runs pnetlab-host-tune, wires /opt/qemu -> stock QEMU, verifies guacd."],
         ["[10/14]", "Container & Config Content", "Loads bundled OCI/Docker node images and merges bundle config_scripts into /opt/unetlab/config_scripts."],
-        ["[11/14] – [12/14]", "Web Ingress & Least Privilege", "Configures pnetlab-webd (:443/:80; loopback 127.0.0.1:8024/:8029), pnet-shell-lane.socket, GUAC_CRYPT_KEY, AI/MCP (44 tools), and retires legacy www-data sudoers grant."],
+        ["[11/14] – [12/14]", "Web Ingress & Least Privilege", "Configures pnetlab-webd (:443/:80; loopback 127.0.0.1:8024), pnet-shell-lane.socket, GUAC_CRYPT_KEY, AI/MCP (45 tools on 127.0.0.1:5701/mcp), and retires legacy www-data sudoers grant."],
         ["[13/14] – [14/14]", "Hardening, Verification & Add-ons", "Applies permissions/ifupdown/ovfstartup setup, runs Azam/Patches pre-verification, passes upstream Verification, applies Azam/Customization skins + Azam/eve-pnet, and reboots."]
     ]
     add_data_table(doc, phase_headers, phase_rows, col_widths=[1.2, 1.7, 3.6])
@@ -561,18 +561,18 @@ df -h /opt/unetlab/tmp
 
     add_heading_2(doc, "5.1 Master Node Health Verification")
     add_code_block(doc, 
-r"""# 1. Master platform doctor check (requires sudo to read DB/conf; certifies 26 Master checks)
+r"""# 1. Master platform doctor check (requires sudo to read DB/conf)
 sudo /usr/sbin/pnetlab-webd doctor
-# Expected Output: === overall: ok === (26/26 OK lines)
+# Expected Output: === overall: ok ===
 
 # 2. Verify core PNetLab daemons are active
 systemctl status pnetlab-webd.service --no-pager
 systemctl status pnetlab-execd.service --no-pager
 
-# 3. Verify external web ingress and internal loopback console listeners
-ss -ltn | grep -E ':(80|443|8024|8029)\b'
-# Expected: External *:80 and *:443 (Pure Go pnetlab-webd.socket or Apache),
-#           plus internal loopback 127.0.0.1:8024 (and 127.0.0.1:8029 on Apache-fronted hosts)
+# 3. Verify external web ingress and internal loopback listeners
+ss -ltn | grep -E ':(80|443|8024|8080|8443)\b'
+# Expected: External *:80 and *:443 (Pure Go pnetlab-webd.socket or pnet-extd),
+#           plus internal loopback 127.0.0.1:8024 (and 127.0.0.1:8443/8080 when pnet-extd owns :443/:80)
 
 # 4. Verify SQLite database integrity (requires sudo / www-data read access)
 sudo /usr/sbin/pnetlab-ctl db check -file /var/lib/pnetlab/db/pnetlab.db
@@ -586,7 +586,7 @@ ip addr show pnet0
     add_code_block(doc, 
 r"""# 1. Satellite platform doctor check
 sudo /usr/sbin/pnetlab-webd doctor
-# Expected Output: === overall: ok === (25 OK + 1 skipped: satellite host on database)
+# Expected Output: === overall: ok === (database check skipped on satellite host)
 
 # 2. Verify satellite executor daemon is active
 systemctl status pnetlab-execd.service --no-pager
@@ -618,15 +618,15 @@ systemctl status pnet-shell-lane.socket --no-pager
 
 # 4. Verify path validator, ELF export limit & SQLite WAL pool checks
 sudo python3 /opt/pnet-8.4.7/Azam/Patches/scripts/patch-path-validator.py --check
-# Expected: Exit status 0 and all 5 validators report [UPSTREAM RESOLVED] ... Already Patched
+# Expected: Exit status 0 and all 5 validators report [ALREADY PATCHED] ... Already Patched
 sudo python3 /opt/pnet-8.4.7/Azam/Patches/scripts/patch-export-limits.py --check
-# Expected: [UPSTREAM RESOLVED] No legacy 10,000-item / 1 GiB archive cap
+# Expected: [ALREADY PATCHED] (export/import archive limits expanded)
 sudo python3 /opt/pnet-8.4.7/Azam/Patches/scripts/patch-webd-sqlite.py --check
-# Expected: [UPSTREAM RESOLVED] pnetlab-webd: store.Open SetMaxOpenConns(1) active
+# Expected: [ALREADY PATCHED] pnetlab-webd: store.Open SetMaxOpenConns(1) active
 
-# 5. Verify 36-point hypervisor, UI/observability & Solution 1 self-healing test suite
+# 5. Verify 40-point hypervisor, UI/observability & Solution 1 self-healing test suite
 sudo python3 -B /opt/pnet-8.4.7/Azam/Patches/scripts/test-suite.py
-# Expected: RESULTS: 36/36 Optimizations Verified. 0 Failures.
+# Expected: RESULTS: 40/40 Optimizations Verified. 0 Failures.
 
 # 6. Verify host-tune, Solution 1 patches, Studio skins & eve-pnet extensions
 sudo pnetlab-host-tune plan
@@ -634,11 +634,11 @@ sudo pnetlab-host-tune plan
 sudo bash /usr/local/lib/pnet-azam-patches/apply-fixes.sh --check
 # Expected: Exit status 0 (all bundle, binary, OS, and self-healing checks active)
 sudo python3 /usr/local/lib/pnet-azam-customization/scripts/install-azam-skins.py --check
-# Expected: [CHECK OK] Azam/Customization Studio skins verified.
+# Expected: [CHECK OK] Azam/Customization Studio skins verified. (Master only)
 sudo python3 /usr/local/lib/eve-pnet/apply-eve-pnet.py --check
 # Expected: [CHECK OK] eve-pnet installation verified with zero drift.
-systemctl is-active pnet-azam-postupgrade.path pnet-extd.service
-# Expected: active (master) / pnet-extd inactive or omitted on satellite""")
+systemctl is-active pnet-azam-postupgrade.path pnet-airmesh.service pnet-extd.service
+# Expected: active (master) / pnet-extd inactive or omitted on satellite (pnet-airmesh active in sidecar mode)""")
 
     # =========================================================================
     # SECTION 6
@@ -654,7 +654,7 @@ systemctl is-active pnet-azam-postupgrade.path pnet-extd.service
 
     add_heading_2(doc, "6.2 Solution 1 Components & Verification")
     add_bullet(doc, "Staging bundles at /usr/local/lib/pnet-azam-patches/ (dispatcher /usr/local/sbin/pnet-azam-selfheal), /usr/local/lib/pnet-azam-customization/, and /usr/local/lib/eve-pnet/ (/usr/local/sbin/eve-pnet-selfheal).", bold_prefix="1. Dispatchers & Stages: ")
-    add_bullet(doc, "Triggers via /etc/apt/apt.conf.d/99-pnetlab-azam-patches, 99-azam-customization-skins, 99-zz-eve-pnet-patches (DPkg::Post-Invoke) and pnet-azam-postupgrade.path (watching pnetlab-go*.list, lvm2*.list, apport.list, qemu-system-x86*.list) / eve-pnet-postupgrade.path (watching pnetlab-go*.list).", bold_prefix="2. APT + Systemd Triggers: ")
+    add_bullet(doc, "Triggers via /etc/apt/apt.conf.d/99-pnetlab-azam-patches, 99-azam-customization-skins, 99-zz-eve-pnet-patches (DPkg::Post-Invoke) and pnet-azam-postupgrade.path (watching pnetlab-go*.list, pnetlab-go-docker*.list, lvm2*.list, apport.list, qemu-system-x86*.list) / eve-pnet-postupgrade.path (watching pnetlab-go*.list).", bold_prefix="2. APT + Systemd Triggers: ")
     add_bullet(doc, "When pnetlab-go changes version, stale .orig / .backup-* files are purged automatically before re-applying binary/UI patches, Studio skins (preserving /etc/pnetlab/azam-skin.conf), and role-aware eve-pnet overlays (detecting /etc/pnetlab/role.conf).", bold_prefix="3. Version-Safe Rollback Hygiene: ")
     add_code_block(doc,
 r"""# Inspect Solution 1 self-healing state and recent runs

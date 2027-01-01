@@ -1,6 +1,6 @@
 # All 7 Appliance Families — Live Before/After RAM & CPU Benchmark (`Satellite 1` & `R9-Master`)
 
-> **Historical Baseline Note (`8.4.7` Port):** Measurements below were captured on `8.4.6resolute1` and are preserved verbatim; re-benchmarking on a live `8.4.7resolute1` VM is pending after deployment.
+> **Historical Baseline Note (`8.4.7` Port):** Measurements below were captured `2026-12-28` on `8.4.6resolute1` (`v1.4.1-8.4.6`, `e:\pnet-8.4.6`) and are preserved verbatim; re-benchmarking on a live `8.4.7resolute1` VM is pending. Current `8.4.7` deltas vs. capture metadata: repo is `f:\pnet-8.4.7`, live `Satellite 1` (`192.168.1.18`) is `4` vCPUs / `25 GiB` RAM (was `12` vCPUs / `60.8 GiB`), and verification totals are `test-suite.py 40/40` / `apply-fixes.py 28/28` (were `39/39` / `26/26`).
 
 **Date:** 2026-12-28
 **Base Release:** `v1.4.1-8.4.6` (`main @ 7280a6d`) — pending commit of these optimizations

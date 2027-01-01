@@ -1,6 +1,6 @@
 # SD-WAN Optimization: Before vs. After RAM & CPU Benchmark (`8.4.6resolute1`)
 
-> **Historical Baseline Note (`8.4.7` Port):** Measurements below were captured on `8.4.6resolute1` and are preserved verbatim; re-benchmarking on a live `8.4.7resolute1` VM is pending after deployment.
+> **Historical Baseline Note (`8.4.7` Port):** Measurements below were captured `2026-12-28` on `8.4.6resolute1` and are preserved verbatim; re-benchmarking on a live `8.4.7resolute1` VM is pending. Current `8.4.7` deltas vs. capture metadata: live `Satellite 1` (`192.168.1.18`) is `4` vCPUs / `25 GiB` RAM (was `8`/`12` vCPUs / `60.8 GiB`), `pnet-ksm-burst.py` now uses `HEAVY_MIN_BURST_SEC = 480` / `HEAVY_MAX_BURST_SEC = 1500` / `HEAVY_PLATEAU_STREAK_REQ = 3`, and `sanitize-labs.py` is now `SANITIZER_VERSION = 23`.
 
 **Lab:** `SDWAN - Security & Automation.unl` (`/opt/unetlab/labs/0 - Interview/1a. SDWAN - EI & Sec/SDWAN - Security & Automation.unl`, `29` nodes total: `12` QEMU, `16` IOL, `1` Docker `NETOPS-CTRL`)  
 **Host Measured:** `Satellite 1` (`192.168.1.18`, `role = satellite`, `8` vCPUs, `62,282.5 MiB` / `60.8 GiB` VM RAM, `39,333.2 MiB` swap incl. `30.4 GiB` zstd ZRAM, `kernel 7.0.0-56-generic`)  
@@ -83,10 +83,10 @@ Every winning change is implemented in repo source, synced across `R9-Master` an
 
 1. **`pnet-ksm-burst.py` `8.4.6+` `heavy_mode` Detection Fix (`Test 3` guard):**
    - **Root Cause:** PNetLab `8.4.6` launches QEMU with relative `-drive file=virtioa.qcow2`, so inspecting only `/proc/<pid>/cmdline` returned `heavy_mode=False` for `Manager`, `CA-Server`, `7× C8K` (and `ISE`/`FTD`/`FMC`/`Cat9Kv`/etc.), terminating KSM burst after `75s` instead of running until convergence.
-   - **Fix:** [pnet-ksm-burst.py](../Patches/scripts/pnet-ksm-burst.py) adds `_proc_identity_text()` (reads `cmdline`, `cwd` `*.yml`/`*.yaml` filenames, and first `1 KiB` of `qcow2` backing headers), adds `catc8k`/`c8000v`/`cat8000v`/`csr1000v`/`catvedge` tokens, tracks **`pages_sharing + ksm_zero_pages`**, and sets `HEAVY_MAX_BURST_SEC = 900` (`40s` / `1,024`-page plateau window).
+   - **Fix:** [pnet-ksm-burst.py](../Patches/scripts/pnet-ksm-burst.py) adds `_proc_identity_text()` (reads `cmdline`, `cwd` `*.yml`/`*.yaml` filenames, and first `1 KiB` of `qcow2` backing headers), adds `catc8k`/`c8000v`/`cat8000v`/`csr1000v`/`catvedge` tokens, tracks **`pages_sharing + ksm_zero_pages`**, and originally set `HEAVY_MAX_BURST_SEC = 900` (`40s` / `1,024`-page plateau window; **subsequently raised in `8.4.7` to `HEAVY_MIN_BURST_SEC = 480`, `HEAVY_MAX_BURST_SEC = 1500`, `HEAVY_PLATEAU_STREAK_REQ = 3`**).
    - **Verified Live:** `journalctl -u pnet-ksm-burst` logged `heavy_mode=True` (`9m 43s`, `1.02s` CPU / `6.6M` RAM peak, auto-restored `2000/20ms`), driving **`general_profit` to `20.09 GiB`** and **`sharing_mib` to `9,917.5 MiB`**.
 2. **Role `winserver` (`CA-Server` / AD DS / Root CA / `interview`) `4,096 MiB` Clamp (`Test 22` guard):**
-   - **Fix:** [pnet-qemu-wrapper](../Patches/overlays/pnet-qemu-wrapper) clamps `IS_WINSERVER_ROLE=1` `4097..8192 MiB → 4096 MiB` (`PNET_KEEP_WINSERVER_RAM=1` opt-out); [sanitize-labs.py](../Patches/scripts/sanitize-labs.py) (`SANITIZER_VERSION = 22`) mirrors the clamp in `.unl` XML.
+   - **Fix:** [pnet-qemu-wrapper](../Patches/overlays/pnet-qemu-wrapper) clamps `IS_WINSERVER_ROLE=1` `4097..8192 MiB → 4096 MiB` (`PNET_KEEP_WINSERVER_RAM=1` opt-out); [sanitize-labs.py](../Patches/scripts/sanitize-labs.py) (`SANITIZER_VERSION = 22` at capture; **now `23` in `8.4.7`**) mirrors the clamp in `.unl` XML.
    - **Verified Live:** `CA-Server` (`winserver-S2012-R2-x64-interview`) booted cleanly at `4,096 MiB` with `RDP 30044` open, `706.1 MiB` RSS / `604.6 MiB` PSS / `0.0` swap / `2.6%` CPU (saves **`-2,288 MiB`** allocated vs `6,384 MiB`).
 3. **`patch-netdevops-proxy.py` Python 3.14 Regex Fix:**
    - **Root Cause:** Pulling `rspnet/pnet-netdevops:latest` (`pnet-netdevops:1.0`) exposed a latent Python 3.14 `re.PatternError` (inline `(?ms)` mid-alternation at lines `76`, `132`, `223`).
