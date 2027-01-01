@@ -144,6 +144,9 @@ def patch_lab_shell(root="/", dry_run=False, check_mode=False):
                     count=1,
                 )
 
+        if new_content == content:
+            continue
+
         if check_mode:
             log(f"{fname}: Needs Topology Overlays bundle patches (--check failed).", "WARN")
             all_ok = False
@@ -605,10 +608,14 @@ def _edge_costs(adjacencies, if_cost_by_node):
         '                    rif = adj["a_if"] if adj["a_node"] == root else adj["b_if"]\n'
         '                    break'
     )
-    if not ann_re.search(new_src):
+    if ann_re.search(new_src):
+        new_src = ann_re.sub(lambda _: new_ann, new_src, count=1)
+    elif re.search(r'rif\s*=\s*e\.get\("a_if"\)\s+if\s+root\s*==\s*a\s+else\s+e\.get\("b_if"\)\s*\n\s*if\s+(?:not\s+rif|rif\s+is\s+None):', new_src):
+        # 8.4.7resolute1 already resolves per-edge a_if/b_if before falling back to adjacencies.
+        pass
+    else:
         log("Could not match annotate_ospf_rib loop in pnet_routeoverlay.py", "WARN")
         return False
-    new_src = ann_re.sub(lambda _: new_ann, new_src, count=1)
 
     # 4. Extend parse_route_table for FRR/EOS (e.g. O>* 10.0.0.0/24 [110/20] via ...) & IPv6 prefixes
     prt_re = re.compile(

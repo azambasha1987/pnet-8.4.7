@@ -199,6 +199,10 @@ def patch_pi_chunk(root="/", dry_run=False, check_mode=False):
         m_find = find_re.search(txt)
         m_xs = xs_re.search(txt)
         if not (m_fs and m_find and m_xs):
+            # 8.4.7resolute1 already ships data-net ECMP lookup and unconditional fresh load in chunk.*.js.
+            if re.search(r'async function\s+[A-Za-z_$][\w$]*\([^)]*\)\{return await\s+[A-Za-z_$][\w$]*\(\),\{link:[A-Za-z_$][\w$]*\([^)]*\),protos:', txt) and 'getAttribute("data-net")' in txt:
+                log(f"{os.path.basename(cpath)}: ECMP link matching (data-net) & fresh ?list=1 already resolved upstream in 8.4.7.", "FIXED")
+                continue
             log(f"{os.path.basename(cpath)}: Expected chunk functions not matched; skipping cleanly.", "WARN")
             if check_mode:
                 all_ok = False

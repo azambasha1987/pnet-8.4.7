@@ -424,6 +424,15 @@ def _parse_path(path_str):
             return False
         new_src = new_src.replace(old_end, extra_tests_847, 1)
 
+        # In 8.4.7's PARSED_COUNT test, FE80::1 was used as an unparseable IPv6 line;
+        # after dual-stack IPv6 support is enabled, replace that fixture line with a
+        # genuinely non-IP token so the header-fallback guard test remains strict.
+        new_src = new_src.replace(
+            '"    FE80::1 (FE80::1) from FE80::1 (2001:db8::1)\\n"',
+            '"    not-an-ip (invalid) from not-an-ip (not-a-rid)\\n"',
+            1,
+        )
+
         # Stamp V2 marker cleanly alongside BW-PY so re-runs are idempotent
         new_src = new_src.replace(f"    {PY_MARKER}\n", f"    {PY_MARKER}\n    # {PY_V2_MARKER}\n", 1)
         _backup(bpath)

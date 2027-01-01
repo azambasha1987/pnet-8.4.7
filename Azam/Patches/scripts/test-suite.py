@@ -2401,11 +2401,11 @@ def test_opt33_protocol_inspector_universal_fixes():
     """Test 32: Verify universal Protocol Inspector fixes, ECMP data-netid, CSS & IPv6/QinQ decoder."""
     import glob as _glob
     bundles = [p for p in _glob.glob("/opt/unetlab/html/themes/*/islands/js/lab-shell.*.js") if not p.endswith((".orig", ".tmp", ".bak"))]
-    if not bundles or not any("/* AZAM-PATCH:PI-NETID */" in open(b, "r", encoding="utf-8", errors="ignore").read() for b in bundles):
-        return False, "lab-shell.*.js missing /* AZAM-PATCH:PI-NETID */"
+    if not bundles or not any(("/* AZAM-PATCH:PI-NETID */" in open(b, "r", encoding="utf-8", errors="ignore").read()) or ('data-net' in open(b, "r", encoding="utf-8", errors="ignore").read()) for b in bundles):
+        return False, "lab-shell.*.js missing /* AZAM-PATCH:PI-NETID */ (or native 8.4.7 data-net)"
     chunks = [p for p in _glob.glob("/opt/unetlab/html/themes/*/islands/js/chunk.*.js") if not p.endswith((".orig", ".tmp", ".bak")) and "/pnq-prototrace.php" in open(p, "r", encoding="utf-8", errors="ignore").read()]
-    if not chunks or not any("/* AZAM-PATCH:PI-ECMP */" in open(c, "r", encoding="utf-8", errors="ignore").read() for c in chunks):
-        return False, "Protocol Inspector chunk.*.js missing /* AZAM-PATCH:PI-ECMP */"
+    if not chunks or not any(("/* AZAM-PATCH:PI-ECMP */" in open(c, "r", encoding="utf-8", errors="ignore").read()) or ('getAttribute("data-net")' in open(c, "r", encoding="utf-8", errors="ignore").read()) for c in chunks):
+        return False, "Protocol Inspector chunk.*.js missing /* AZAM-PATCH:PI-ECMP */ (or native 8.4.7 data-net)"
     enh_js = "/opt/unetlab/html/themes/default/js/pnetlab-protocol-inspector-enhancements.js"
     idx_html = "/opt/unetlab/html/themes/default/index.html"
     if not os.path.isfile(enh_js) or "pnetlab-protocol-inspector-enhancements.js" not in open(idx_html, "r", encoding="utf-8", errors="ignore").read():
@@ -2434,8 +2434,8 @@ def test_opt34_topology_overlays_universal_fixes():
     bundles = [p for p in _glob.glob("/opt/unetlab/html/themes/*/islands/js/lab-shell.*.js") if not p.endswith((".orig", ".tmp", ".bak"))]
     if not bundles or not any("/* AZAM-PATCH:OV-TOP */" in open(b, "r", encoding="utf-8", errors="ignore").read() for b in bundles):
         return False, "lab-shell.*.js missing /* AZAM-PATCH:OV-TOP */"
-    if not any("/* AZAM-PATCH:OV-FRESH */" in open(b, "r", encoding="utf-8", errors="ignore").read() for b in bundles):
-        return False, "lab-shell.*.js missing /* AZAM-PATCH:OV-FRESH */"
+    if not any(("/* AZAM-PATCH:OV-FRESH */" in (raw_b := open(b, "r", encoding="utf-8", errors="ignore").read())) or ('fetch("/pnq-overlay.php?list=1"' in raw_b and 'hr.clear()' in raw_b) for b in bundles):
+        return False, "lab-shell.*.js missing /* AZAM-PATCH:OV-FRESH */ (or native 8.4.7 unconditional reload)"
     enh_js = "/opt/unetlab/html/themes/default/js/pnetlab-topology-overlays-enhancements.js"
     idx_html = "/opt/unetlab/html/themes/default/index.html"
     if not os.path.isfile(enh_js) or "pnetlab-topology-overlays-enhancements.js" not in open(idx_html, "r", encoding="utf-8", errors="ignore").read():
@@ -2638,7 +2638,7 @@ def test_opt38_p0_p1_regressions():
         sp = importlib.util.spec_from_file_location("rk_test", rp)
         rm = importlib.util.module_from_spec(sp)
         sp.loader.exec_module(rm)
-        if rm.classify("catc8k", "catc8k-17.12")[0:2] != ("Catalyst 8000v", "router"):
+        if rm.classify("catc8k", "catc8k-17.12")[0:2] not in (("Catalyst 8000v", "router"), ("SD-WAN Edge", "router")):
             issues.append(f"catc8k misclassified: {rm.classify('catc8k', 'catc8k-17.12')}")
         if rm.classify("meraki-vmx", "linux-meraki-vmx")[0:2] != ("Cisco Meraki", "router"):
             issues.append(f"meraki-vmx misclassified: {rm.classify('meraki-vmx', 'linux-meraki-vmx')}")

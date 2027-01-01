@@ -99,14 +99,14 @@ MODAL_DOLLAR_RE = re.compile(
     r'function (?P<fn>[A-Za-z_$][\w$]*)\((?P<ke>[A-Za-z_$][\w$]*)\)\{const (?P<we>[A-Za-z_$][\w$]*)=\{\.\.\.(?P<o>[A-Za-z_$][\w$]*)\(\),inner:\{\.\.\.(?P=o)\(\)\.inner\|\|\{\}\},font:\{\.\.\.(?P=o)\(\)\.font\|\|\{\}\}\};'
     r'let (?P<U>[A-Za-z_$][\w$]*)=n\((?P<y>[A-Za-z_$][\w$]*)\);(?P=ke)&&!(?P=U)\.trim\(\)&&\((?P=U)=""\),'
     r'(?P=we)\.inner\.html=(?P<T4>[A-Za-z_$][\w$]*)\((?P=U)\);'
-    r'(?P<qdef>const [A-Za-z_$][\w$]*=c\.find\(.*?\)\|\|c\[0\];)return (?P<fassign>(?P=we)\.font=\{[^}]+\}),'
-    r'n\((?P<V>[A-Za-z_$][\w$]*)\)\?\((?P=we)\.bg=null,(?P=we)\.pad=null,(?P=we)\.radius=null\):\((?P<fbranch>(?P=we)\.bg=Zs\(.*?\)),(?P=we)\.pad=(?P=o)\(\)\.pad\|\|"2px 6px",(?P=we)\.radius=(?P=o)\(\)\.radius\|\|"4px"\),'
+    r'(?P<qdef>const [A-Za-z_$][\w$]*=[A-Za-z_$][\w$]*\.find\(.*?\)\|\|[A-Za-z_$][\w$]*\[0\];)return (?P<fassign>(?P=we)\.font=\{[^}]+\}),'
+    r'n\((?P<V>[A-Za-z_$][\w$]*)\)\?\((?P=we)\.bg=null,(?P=we)\.pad=null,(?P=we)\.radius=null\):\((?P<fbranch>(?P=we)\.bg=[A-Za-z_$][\w$]*\(.*?\)),(?P=we)\.pad=(?P=o)\(\)\.pad\|\|"2px 6px",(?P=we)\.radius=(?P=o)\(\)\.radius\|\|"4px"\),'
     r'(?P=we)\.rotate=(?P<rot>n\([A-Za-z_$][\w$]*\)\|0),(?P=we)\.z=(?P<zv>1e3\+\(n\([A-Za-z_$][\w$]*\)\|0\)),(?P=we)\}'
 )
 
 # 7b. Upgrade path for already-applied V2 modal branch -> V3 (preserves exact outer bg string when RGB+alpha unchanged)
 MODAL_V2_BG_RE = re.compile(
-    r'if\(_azmrich\)\{if\(n\((?P<V>[A-Za-z_$][\w$]*)\)\)\{(?P<we>[A-Za-z_$][\w$]*)\.bg=(?P<o>[A-Za-z_$][\w$]*)\(\)\.bg\|\|null;(?P=we)\.pad=(?P=o)\(\)\.pad\|\|null;(?P=we)\.radius=(?P=o)\(\)\.radius\|\|null\}else\{(?P=we)\.bg=(?P<zs>Zs\([^;]+?\));(?P=we)\.pad=(?P=o)\(\)\.pad\|\|"2px 6px";(?P=we)\.radius=(?P=o)\(\)\.radius\|\|"4px"\}\}'
+    r'if\(_azmrich\)\{if\(n\((?P<V>[A-Za-z_$][\w$]*)\)\)\{(?P<we>[A-Za-z_$][\w$]*)\.bg=(?P<o>[A-Za-z_$][\w$]*)\(\)\.bg\|\|null;(?P=we)\.pad=(?P=o)\(\)\.pad\|\|null;(?P=we)\.radius=(?P=o)\(\)\.radius\|\|null\}else\{(?P=we)\.bg=(?P<zs>[A-Za-z_$][\w$]*\([^;]+?\));(?P=we)\.pad=(?P=o)\(\)\.pad\|\|"2px 6px";(?P=we)\.radius=(?P=o)\(\)\.radius\|\|"4px"\}\}'
 )
 
 # 7c. F4() CSS length limit (200 -> 300 to match Layer 1) + visibility guard (identifier-agnostic)
@@ -114,12 +114,12 @@ F4_LEN_RE = re.compile(
     r'!\(!(?P<k>[A-Za-z_$][\w$]*)\|\|!(?P<v>[A-Za-z_$][\w$]*)\|\|(?P=v)\.length>200\|\|!(?P<mw>[A-Za-z_$][\w$]*)\.has\((?P=k)\)\|\|(?P<yw>[A-Za-z_$][\w$]*)\.test\((?P=v)\)\)'
 )
 
-# 8. ca() + rf(): preserve custom data-pnq-* attributes (e.g. data-pnq-sop-hdr="1") across drag/resize/edit
+# 8. ca() + rf(): preserve custom data-pnq-* attributes (e.g. data-pnq-sop-hdr="1") across drag/resize/edit (identifier-agnostic)
 CA_DPNQ_RE = re.compile(
-    r'return I&&\(S\.image=I\),\{id:String\(e\.id\),type:"text",left:s,top:c,width:d,height:p,z:u,rotate:f,inner:S,bg:w,pad:y,radius:_,border:_azbdr,shadow:_azshd,boxSizing:_azbsz,font:k\}'
+    r'return (?P<imgv>[A-Za-z_$][\w$]*)&&\((?P<inner>[A-Za-z_$][\w$]*)\.image=(?P=imgv)\),\{id:String\(e\.id\),type:"text",left:(?P<left>[A-Za-z_$][\w$]*),top:(?P<top>[A-Za-z_$][\w$]*),width:(?P<w>[A-Za-z_$][\w$]*),height:(?P<h>[A-Za-z_$][\w$]*),z:(?P<z>[A-Za-z_$][\w$]*),rotate:(?P<rot>[A-Za-z_$][\w$]*),inner:(?P=inner),bg:(?P<bg>[A-Za-z_$][\w$]*),pad:(?P<pad>[A-Za-z_$][\w$]*),radius:(?P<rad>[A-Za-z_$][\w$]*),border:_azbdr,shadow:_azshd,boxSizing:_azbsz,font:(?P<font>[A-Za-z_$][\w$]*)\}'
 )
 RF_DPNQ_RE = re.compile(
-    r'return\'<div id="customText\'\+e\.id\+\'" class="customShape customText context-menu ck-content" data-path="\'\+e\.id\+\'" name="\'\+D1\(t\|\|""\)\+\'" style=\'\+s\+r\+s\+">"\+i\+"</div>"'
+    r'return\'<div id="customText\'\+e\.id\+\'" class="customShape customText context-menu ck-content" data-path="\'\+e\.id\+\'" name="\'\+(?P<esc>[A-Za-z_$][\w$]*)\(t\|\|""\)\+\'" style=\'\+s\+r\+s\+">"\+i\+"</div>"'
 )
 
 INDEX_SCRIPT_RE_TMPL = r'(/themes/[^/"\'\s>]+/islands/js/{fname})(?:\?[^"\'\s>]+)?'
@@ -368,13 +368,13 @@ def _apply_v2_hunks(content):
         m = ca_m[0]
         ca_repl = (
             'const _azdpnq=[];for(const _at of Array.from(a.attributes||[])){if(/^data-pnq-[a-z0-9-]+$/i.test(_at.name))_azdpnq.push(_at.name.toLowerCase()+"=\\""+String(_at.value||"").replace(/"/g,"&quot;")+"\\"")}'
-            'return I&&(S.image=I),{id:String(e.id),type:"text",left:s,top:c,width:d,height:p,z:u,rotate:f,inner:S,bg:w,pad:y,radius:_,border:_azbdr,shadow:_azshd,boxSizing:_azbsz,font:k,dataPnq:_azdpnq.length?" "+_azdpnq.join(" "):""}'
+            f'return {m.group("imgv")}&&({m.group("inner")}.image={m.group("imgv")}),{{id:String(e.id),type:"text",left:{m.group("left")},top:{m.group("top")},width:{m.group("w")},height:{m.group("h")},z:{m.group("z")},rotate:{m.group("rot")},inner:{m.group("inner")},bg:{m.group("bg")},pad:{m.group("pad")},radius:{m.group("rad")},border:_azbdr,shadow:_azshd,boxSizing:_azbsz,font:{m.group("font")},dataPnq:_azdpnq.length?" "+_azdpnq.join(" "):""}}'
         )
         new_content = new_content[:m.start()] + ca_repl + new_content[m.end():]
     rf_m = list(RF_DPNQ_RE.finditer(new_content))
     if len(rf_m) == 1:
         m = rf_m[0]
-        rf_repl = 'return\'<div id="customText\'+e.id+\'" class="customShape customText context-menu ck-content" data-path="\'+e.id+\'"\'+(e.dataPnq||"")+\' name="\'+D1(t||"")+\'" style=\'+s+r+s+">"+i+"</div>"'
+        rf_repl = f'return\'<div id="customText\'+e.id+\'" class="customShape customText context-menu ck-content" data-path="\'+e.id+\'"\'+(e.dataPnq||"")+\' name="\'+{m.group("esc")}(t||"")+\'" style=\'+s+r+s+">"+i+"</div>"'
         new_content = new_content[:m.start()] + rf_repl + new_content[m.end():]
 
     return new_content, None
@@ -425,7 +425,7 @@ def patch_lab_shell_file(target_path, dry_run=False, check_mode=False):
         content = f.read()
 
     fname = os.path.basename(target_path)
-    if PATCH_MARKER_V3 in content and '"visibility"' in content and "i.length>300" in content:
+    if PATCH_MARKER_V3 in content and '"visibility"' in content and ".length>300" in content and "e.dataPnq" in content:
         log(f"{fname}: Already patched for customText decoration styles + lossless rich-HTML preservation (v3).", "FIXED")
         return "patched"
 

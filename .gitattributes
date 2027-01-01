@@ -20,6 +20,7 @@ Dockerfile text eol=lf
 *.html text eol=lf
 *.svg text eol=lf
 *.txt text eol=lf
+guac/README.txt -text
 .gitignore text eol=lf
 .gitattributes text eol=lf
 SHA256SUMS text eol=lf

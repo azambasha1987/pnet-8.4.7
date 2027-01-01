@@ -387,6 +387,8 @@ def patch_racklayout(root="/", dry_run=False, check_mode=False):
         return ("Switch", "switch", None)
     return ("Node", "generic", None)'''
 
+        is_847_rl = '"unlisted templates stay Node' in new_src or 'management = []' in new_src
+        vpcs_rule = '' if is_847_rl else '    if "vpcs" in hay:\n        return ("VPCS", "generic", None)\n'
         new_classify_tail = f'''    {PY_MARKER}
     {PY_V2_MARKER}
 ''' + v2_head_extra + '''    if "veos" in t or "ceos" in hay or "arista" in hay:
@@ -405,9 +407,7 @@ def patch_racklayout(root="/", dry_run=False, check_mode=False):
         return ("VyOS", "router", None)
     if "mikrotik" in hay or "routeros" in hay or re.search(r"\\bchr\\b", hay):
         return ("MikroTik", "router", None)
-    if "vpcs" in hay:
-        return ("VPCS", "generic", None)
-    if any(k in hay for k in ("linux", "ubuntu", "debian", "alpine", "netdevops")):
+''' + vpcs_rule + '''    if any(k in hay for k in ("linux", "ubuntu", "debian", "alpine", "netdevops")):
         return ("Linux", "generic", None)
 
     if "sw" in t or "switch" in hay:
@@ -502,14 +502,34 @@ def patch_racklayout(root="/", dry_run=False, check_mode=False):
         new_src = new_src.replace(v1_slot_assign, mgmt_slot_assign, 1)
     elif raw_slot_assign in new_src:
         new_src = new_src.replace(raw_slot_assign, mgmt_slot_assign, 1)
+    elif "management = []" in new_src and "group = (prefix, tuple(int(n) for n in nums[:-1]))" in new_src:
+        # 8.4.7resolute1 already separates management/unnumbered interfaces and groups multi-slot ports.
+        pass
     else:
         log("Could not match slot assignment loop in pnet_racklayout.py", "WARN")
         return False
 
     old_pass = '    print("PASS" if ok else "FAILED")'
     v1_tests = ''
+    is_847_rl = '"unlisted templates stay Node' in new_src or 'management = []' in new_src
     if "classify FRR router" not in new_src:
-        v1_tests = '''    # RK-PY tests: FRR/VyOS/cEOS/Nokia/MikroTik/SONiC/Linux/VPCS + multi-slot non-collision
+        if is_847_rl:
+            v1_tests = '''    # RK-PY tests (8.4.7-aligned): FRR/VyOS/cEOS/Nokia/MikroTik/SONiC/Linux + multi-slot non-collision
+    check(classify("frr", "frrouting/frr:latest")[0:2] == ("FRR", "router"), "classify FRR router")
+    check(classify("vyos", "vyos-1.4")[0:2] == ("VyOS", "router"), "classify VyOS router")
+    check(classify("ceos", "arista/ceos:4.31")[0:2] == ("Arista", "switch"), "classify Arista cEOS switch")
+    check(classify("srlinux", "ghcr.io/nokia/srlinux")[0:2] == ("SR Linux", "switch"), "classify Nokia SR Linux")
+    check(classify("mikrotik", "chr-7.14")[0:2] == ("MikroTik", "router"), "classify MikroTik CHR")
+    check(classify("sonic", "sonic-vs")[0:2] == ("SONiC", "switch"), "classify SONiC switch")
+    check(classify("ubuntu", "linux-host")[0:2] == ("Linux", "generic"), "classify Linux host")
+    _, mslots = build_faceplate({"id": 9, "name": "R9", "template": "vios", "image": "",
+                                 "interfaces": [{"name": "Gi0/0", "connected": True},
+                                                {"name": "Gi1/0", "connected": True}]})
+    check(mslots["Gi0/0"] == 0 and mslots["Gi1/0"] > mslots["Gi0/0"],
+          "multi-slot Gi1/0 follows Gi0/0 without collision (got %s)" % mslots)
+'''
+        else:
+            v1_tests = '''    # RK-PY tests: FRR/VyOS/cEOS/Nokia/MikroTik/SONiC/Linux/VPCS + multi-slot non-collision
     check(classify("frr", "frrouting/frr:latest")[0:2] == ("FRR", "router"), "classify FRR router")
     check(classify("vyos", "vyos-1.4")[0:2] == ("VyOS", "router"), "classify VyOS router")
     check(classify("ceos", "arista/ceos:4.31")[0:2] == ("Arista", "switch"), "classify Arista cEOS switch")
@@ -524,7 +544,19 @@ def patch_racklayout(root="/", dry_run=False, check_mode=False):
     check(mslots["Gi0/0"] == 0 and mslots["Gi1/0"] >= 4,
           "multi-slot Gi1/0 does not collide into Gi0/1 slot (got %s)" % mslots)
 '''
-    v2_tests = '''    check(classify("ftd7", "ftdv")[0:2] == ("Cisco FTD", "firewall"), "classify Cisco FTD")
+    if is_847_rl:
+        v2_tests = '''    check(classify("ftd7", "ftdv")[0:2] == ("FTD", "firewall"), "classify Cisco FTD")
+    check(classify("catvedge", "catvedge")[0:2] == ("SD-WAN Edge", "router"), "classify SD-WAN Edge")
+    check(classify("ise", "ise-3.3")[0:2] == ("Cisco ISE", "generic"), "classify Cisco ISE")
+    check(classify("winserver", "win-2022")[0:2] == ("Windows", "generic"), "classify Windows host")
+    _, mgmt_slots = build_faceplate({"id": 10, "name": "N9K", "template": "nxos", "image": "",
+                                     "interfaces": [{"name": "mgmt0", "connected": False},
+                                                    {"name": "Eth1/1", "connected": True}]})
+    check(mgmt_slots["Eth1/1"] < mgmt_slots["mgmt0"],
+          "management port mgmt0 placed after data-plane Eth1/1 (got %s)" % mgmt_slots)
+'''
+    else:
+        v2_tests = '''    check(classify("ftd7", "ftdv")[0:2] == ("Cisco FTD", "firewall"), "classify Cisco FTD")
     check(classify("catvedge", "catvedge")[0:2] == ("SD-WAN", "router"), "classify SD-WAN Edge")
     check(classify("ise", "ise-3.3")[0:2] == ("Cisco ISE", "generic"), "classify Cisco ISE")
     check(classify("winserver", "win-2022")[0:2] == ("Windows", "generic"), "classify Windows host")

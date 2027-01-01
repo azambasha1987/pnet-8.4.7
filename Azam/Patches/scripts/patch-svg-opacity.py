@@ -60,20 +60,20 @@ RULES = [
             r'else (?P=p)=\'<rect x="\'\+(?P=sw)/2\+\'" y="\'\+(?P=sw)/2\+\'" width="\'\+Math\.max\(0,(?P=r)-(?P=sw)\)\+\'" height="\'\+Math\.max\(0,(?P=a)-(?P=sw)\)\+\'" fill="\'\+\((?P=s)\.fill\|\|"none"\)\+\'" stroke="\'\+\((?P=s)\.stroke\|\|"#000000"\)\+\'" stroke-width="\'\+(?P=sw)\+\'"\'\+(?P=dv)\+"></rect>";'
         ),
         lambda m: (
-            f'{m.group("dv")}=({m.group("s")}.dash?\' stroke-dasharray="\'\+{m.group("s")}.dash\+\'"\':"")'
-            f'+({m.group("s")}.fillOpacity!=null&&{m.group("s")}.fillOpacity!==""?\' fill-opacity="\'\+{m.group("s")}.fillOpacity\+\'"\':"")'
-            f'+({m.group("s")}.strokeOpacity!=null&&{m.group("s")}.strokeOpacity!==""?\' stroke-opacity="\'\+{m.group("s")}.strokeOpacity\+\'"\':"")'
-            f'+({m.group("s")}.opacity!=null&&{m.group("s")}.opacity!==""?\' opacity="\'\+{m.group("s")}.opacity\+\'"\':"");'
+            f'{m.group("dv")}=({m.group("s")}.dash?\' stroke-dasharray="\'+{m.group("s")}.dash+\'"\':"")'
+            f'+({m.group("s")}.fillOpacity!=null&&{m.group("s")}.fillOpacity!==""?\' fill-opacity="\'+{m.group("s")}.fillOpacity+\'"\':"")'
+            f'+({m.group("s")}.strokeOpacity!=null&&{m.group("s")}.strokeOpacity!==""?\' stroke-opacity="\'+{m.group("s")}.strokeOpacity+\'"\':"")'
+            f'+({m.group("s")}.opacity!=null&&{m.group("s")}.opacity!==""?\' opacity="\'+{m.group("s")}.opacity+\'"\':"");'
             f'let {m.group("p")};'
             f'if({m.group("s")}.shape==="ellipse"){{'
             f'const {m.group("u")}={m.group("s")}.cx!=null?{m.group("s")}.cx:{m.group("r")}/2,'
             f'{m.group("f")}={m.group("s")}.cy!=null?{m.group("s")}.cy:{m.group("a")}/2,'
             f'{m.group("rx")}={m.group("s")}.rx!=null?{m.group("s")}.rx:Math.max(0,{m.group("r")}/2-{m.group("sw")}/2),'
             f'{m.group("ry")}={m.group("s")}.ry!=null?{m.group("s")}.ry:Math.max(0,{m.group("a")}/2-{m.group("sw")}/2);'
-            f'{m.group("p")}=\'<ellipse cx="\'\+{m.group("u")}\+\'" cy="\'\+{m.group("f")}\+\'" rx="\'\+{m.group("rx")}\+\'" ry="\'\+{m.group("ry")}\+\'" fill="\'\+({m.group("s")}.fill\|\|"none")\+\'" stroke="\'\+({m.group("s")}.stroke\|\|"#000000")\+\'" stroke-width="\'\+{m.group("sw")}\+\'"\'\+{m.group("dv")}\+"></ellipse>"}}'
-            f'else{{const _rx={m.group("s")}.rx!=null?\' rx="\'\+{m.group("s")}.rx\+\'"\':"",_ry={m.group("s")}.ry!=null?\' ry="\'\+{m.group("s")}.ry\+\'"\':"";'
-            f'{m.group("p")}=\'<rect x="\'\+{m.group("sw")}/2\+\'" y="\'\+{m.group("sw")}/2\+\'" width="\'\+Math.max(0,{m.group("r")}-{m.group("sw")})\+\'" height="\'\+Math.max(0,{m.group("a")}-{m.group("sw")})\+\'"\'\+_rx+_ry+\' fill="\'\+({m.group("s")}.fill\|\|"none")\+\'" stroke="\'\+({m.group("s")}.stroke\|\|"#000000")\+\'" stroke-width="\'\+{m.group("sw")}\+\'"\'\+{m.group("dv")}\+"></rect>";}}'
-        ).replace(r'\+', '+').replace(r'\|', '|'),
+            f'{m.group("p")}=\'<ellipse cx="\'+{m.group("u")}+\'" cy="\'+{m.group("f")}+\'" rx="\'+{m.group("rx")}+\'" ry="\'+{m.group("ry")}+\'" fill="\'+({m.group("s")}.fill||"none")+\'" stroke="\'+({m.group("s")}.stroke||"#000000")+\'" stroke-width="\'+{m.group("sw")}+\'"\'+{m.group("dv")}+"></ellipse>"}}'
+            f'else{{const _rx={m.group("s")}.rx!=null?\' rx="\'+{m.group("s")}.rx+\'"\':"",_ry={m.group("s")}.ry!=null?\' ry="\'+{m.group("s")}.ry+\'"\':"";'
+            f'{m.group("p")}=\'<rect x="\'+{m.group("sw")}/2+\'" y="\'+{m.group("sw")}/2+\'" width="\'+Math.max(0,{m.group("r")}-{m.group("sw")})+\'" height="\'+Math.max(0,{m.group("a")}-{m.group("sw")})+\'"\'+_rx+_ry+\' fill="\'+({m.group("s")}.fill||"none")+\'" stroke="\'+({m.group("s")}.stroke||"#000000")+\'" stroke-width="\'+{m.group("sw")}+\'"\'+{m.group("dv")}+"></rect>";}}'
+        ),
         1,
         "s.fillOpacity!=null",
     ),
@@ -151,12 +151,15 @@ def find_bundles(root):
 
 def main():
     ap = argparse.ArgumentParser()
-    g = ap.add_mutually_exclusive_group(required=True)
+    g = ap.add_mutually_exclusive_group()
     g.add_argument("--apply", action="store_true")
     g.add_argument("--check", action="store_true")
+    g.add_argument("--dry-run", action="store_true")
     g.add_argument("--rollback", action="store_true")
     ap.add_argument("--root", default="/opt/unetlab/html")
     args = ap.parse_args()
+    if not (args.apply or args.check or args.dry_run or args.rollback):
+        args.apply = True
 
     bundles = find_bundles(args.root)
     if not bundles:
@@ -176,10 +179,10 @@ def main():
 
         s = open(b, "r", encoding="utf-8").read()
         already = all(s.count(chk) >= exp for _, _, _, exp, chk in RULES)
-        if args.check:
+        if args.check or args.dry_run:
             status = "PATCHED" if already else "UNPATCHED"
             print(f"{status} {b} sha256={sha256(b)}")
-            if not already:
+            if args.check and not already:
                 rc = 1
             continue
 
