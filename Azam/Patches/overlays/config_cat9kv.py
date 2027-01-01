@@ -153,6 +153,9 @@ def node_login(handler):
                                    timeout = expctimeout)
             except pexpect.TIMEOUT:
                 continue
+            except pexpect.EOF:
+                print('ERROR: console connection closed while confirming prompt.')
+                return False
             if j == 1:
                 drain(handler)
                 if set_secret:
@@ -163,6 +166,8 @@ def node_login(handler):
                             handler.expect('#', timeout = expctimeout)
                         except pexpect.TIMEOUT:
                             pass
+                        except pexpect.EOF:
+                            return False
                     drain(handler)
                 return True
             handler.sendline('end' if j == 0 else 'enable')
@@ -180,7 +185,7 @@ def drain(handler, quiet = 0.5, limit = 10):
     while time.time() < end:
         try:
             handler.read_nonblocking(65536, timeout = quiet)
-        except pexpect.TIMEOUT:
+        except (pexpect.TIMEOUT, pexpect.EOF):
             return
 
 def node_quit(handler):
@@ -272,7 +277,7 @@ def confirm_prompt(handler, name):
     try:
         handler.expect(r'[\r\n]' + re.escape(name) + r'[>#]', timeout = expctimeout * 2)
         return True
-    except pexpect.TIMEOUT:
+    except (pexpect.TIMEOUT, pexpect.EOF):
         return False
 
 def apply_saved(handler, name):
@@ -286,7 +291,7 @@ def apply_saved(handler, name):
         if i == 1:
             handler.sendline(firstboot_secret)
             handler.expect(exec_prompt, timeout = longtimeout)
-    except pexpect.TIMEOUT:
+    except (pexpect.TIMEOUT, pexpect.EOF):
         print('ERROR: no "%s#" prompt after enable.' % name)
         return False
     drain(handler)
@@ -295,7 +300,7 @@ def apply_saved(handler, name):
         try:
             i = handler.expect(['Destination filename', r'\[confirm\]', r'%[^\r\n]*(?:Error|Invalid)[^\r\n]*',
                                 exec_prompt], timeout = longtimeout)
-        except pexpect.TIMEOUT:
+        except (pexpect.TIMEOUT, pexpect.EOF):
             print('ERROR: copy bootflash:iosxe_config.txt startup-config did not finish.')
             return False
         if i == 0 or i == 1:
@@ -311,7 +316,7 @@ def apply_saved(handler, name):
         try:
             i = handler.expect([r'Save\? \[yes/no\]', r'\[confirm\]'],
                                timeout = expctimeout if confirmed else longtimeout)
-        except pexpect.TIMEOUT:
+        except (pexpect.TIMEOUT, pexpect.EOF):
             if confirmed:
                 return True
             print('ERROR: reload did not ask for confirmation.')

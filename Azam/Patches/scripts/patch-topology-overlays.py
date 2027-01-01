@@ -27,6 +27,101 @@ JS_TOP_MARKER = "/* AZAM-PATCH:OV-TOP */"
 CSS_MARKER = "/* AZAM-PATCH:OV-CSS */"
 TOPOMAP_MARKER = "# AZAM-PATCH:OV-IF"
 ROUTEOV_MARKER = "# AZAM-PATCH:OV-PY"
+ROUTEOV_V2_MARKER = "# AZAM-PATCH:OV-PY-V2"
+
+TRACE_BGP_847_CORE = '''    path_dir, path_order, ecmp_edges, origin = {}, {}, set(), set()
+    visited = set()
+    queue = [(root, 0)]
+    while queue:
+        node, hop = queue.pop(0)
+        if node in visited:
+            continue
+        visited.add(node)
+        raw = cef_by_node.get(str(node), cef_by_node.get(node, ""))
+        nos = nos_by_node.get(str(node), nos_by_node.get(node, "ios"))
+        cef = parse_route(raw) if nos == "nxos" else parse_cef(raw)
+        if cef["local"] or cef["attached"]:
+            origin.add(node)            # prefix terminates here
+        nh = cef["nexthops"]
+        is_ecmp = len(nh) > 1
+        for h in nh:
+            ip = h.get("ip") or ""
+            owner = ip2if.get(ip) if ip else None
+            if isinstance(owner, dict):
+                owner_node, owner_if = owner.get("node"), owner.get("iface")
+            elif isinstance(owner, (tuple, list)) and len(owner) >= 2:
+                owner_node, owner_if = owner[0], owner[1]
+            else:
+                owner_node, owner_if = None, None
+            peer = ip2node.get(ip) if ip else None
+            if peer is None and owner_node is not None:
+                peer = owner_node
+            iface = canon_if(h.get("iface", ""))
+            seg = []
+            next_peer = peer
+            local_links = _if_links(ifpeer, node, iface) if iface else []
+            owner_links = (_if_links(ifpeer, peer, owner_if)
+                           if peer is not None and owner_if else [])
+            far_link = next((link for link in owner_links if link[0] == node), None)
+            local_link = next((link for link in local_links
+                               if peer is not None and link[0] == peer), None)
+            if local_link:
+                local_peer, edge_idx = local_link
+                seg = [(node, local_peer, edge_idx)]
+                next_peer = local_peer
+            elif local_links:
+                local_peer, edge_idx = local_links[0]
+                seg = [(node, local_peer, edge_idx)]
+                next_peer = local_peer
+                if len(local_links) > 1:
+                    note = ("node %s next-hop %s has no matching neighbour on %s; "
+                            "the first link is shown"
+                            % (node, ip or "?", iface or "?"))
+                    if note not in notes:
+                        notes.append(note)
+                if peer is not None and local_peer != peer:
+                    tail = _select_path(_owner_path(local_peer, peer, owner_links),
+                                        ip, owner_links)
+                    if tail:
+                        seg.extend(tail)
+                        next_peer = peer
+                    else:
+                        notes.append("node %s next-hop %s not reachable across the canvas"
+                                     % (node, ip or peer))
+            elif far_link and far_link[0] == node:
+                seg = [(node, peer, far_link[1])]
+            elif peer is not None:
+                seg = _select_path(_owner_path(node, peer, owner_links),
+                                   ip, owner_links)
+            if not seg:
+                if peer is not None:
+                    notes.append("node %s next-hop %s not reachable across the canvas"
+                                 % (node, ip or peer))
+                else:
+                    notes.append("node %s forwards %s to a next-hop not on the canvas"
+                                 % (node, iface or ip or "?"))
+                continue
+            for (x, y, edge_idx) in seg:
+                if edge_idx not in path_dir:
+                    path_dir[edge_idx] = "a2b" if x < y else "b2a"
+                    path_order[edge_idx] = hop
+                if is_ecmp:
+                    ecmp_edges.add(edge_idx)
+            if next_peer not in visited:
+                queue.append((next_peer, hop + 1))
+
+    edges = []
+    for edge_idx, e in enumerate(adjacencies):
+        lo, hi = e["a_node"], e["b_node"]
+        a, b = (lo, hi) if lo < hi else (hi, lo)
+        a_if, b_if = ((e.get("a_if", ""), e.get("b_if", "")) if lo < hi
+                      else (e.get("b_if", ""), e.get("a_if", "")))
+        edges.append({"a": a, "b": b, "a_if": a_if, "b_if": b_if,
+                      "in_path": edge_idx in path_dir,
+                      "order": path_order.get(edge_idx), "dir": path_dir.get(edge_idx),
+                      "ecmp": edge_idx in ecmp_edges})
+    return {"root": root, "prefix": prefix, "edges": edges,
+            "origin": sorted(origin), "notes": notes}'''
 
 
 def log(msg, tag="INFO"):
@@ -305,6 +400,27 @@ def patch_routeoverlay(root="/", dry_run=False, check_mode=False):
     with open(rpath, "r", encoding="utf-8", errors="replace") as f:
         src = f.read()
     if ROUTEOV_MARKER in src:
+        new_up = src
+        reasons = []
+        # Repair broken legacy trace_bgp overwrite (8.4.7 _bfs_path returns 3-tuples & ifpeer values are lists)
+        broken_bgp_re = re.compile(
+            r"    path_dir, path_order, ecmp_links, origin = \{\}, \{\}, set\(\), set\(\).*?\"origin\": sorted\(origin\), \"notes\": notes\}",
+            re.DOTALL,
+        )
+        if "for idx_seg, (x, y) in enumerate(seg):" in new_up and "_select_path(" in new_up:
+            orig_core = TRACE_BGP_847_CORE
+            if os.path.isfile(rpath + ".orig"):
+                orig_src = open(rpath + ".orig", "r", encoding="utf-8", errors="replace").read()
+                m_orig = re.search(
+                    r"    path_dir, path_order, ecmp_edges, origin = \{\}, \{\}, set\(\), set\(\).*?\"origin\": sorted\(origin\), \"notes\": notes\}",
+                    orig_src,
+                    re.DOTALL,
+                )
+                if m_orig:
+                    orig_core = m_orig.group(0)
+            if broken_bgp_re.search(new_up):
+                new_up = broken_bgp_re.sub(lambda _: orig_core, new_up, count=1)
+                reasons.append("restored 8.4.7 trace_bgp()")
         # Upgrade hosts patched with v1 parse_route_table to support glued FRR codes (B>*i / O>*i).
         old_mi = (
             '        mi = re.match(\n'
@@ -318,17 +434,23 @@ def patch_routeoverlay(root="/", dry_run=False, check_mode=False):
             '            s,\n'
             '        )'
         )
-        if old_mi in src:
+        if old_mi in new_up:
+            new_up = new_up.replace(old_mi, new_mi, 1)
+            reasons.append("glued B>*i/O>*i")
+        if ROUTEOV_V2_MARKER not in new_up:
+            new_up = new_up.replace(ROUTEOV_MARKER, f"{ROUTEOV_MARKER}\n    {ROUTEOV_V2_MARKER}", 1)
+            reasons.append("OV-PY-V2 marker")
+        if new_up != src:
             if check_mode:
-                log("pnet_routeoverlay.py missing glued B>*i/O>*i route regex (--check failed).", "WARN")
+                log(f"pnet_routeoverlay.py needs upgrade ({', '.join(reasons)}) (--check failed).", "WARN")
                 return False
             if dry_run:
-                log("Would upgrade parse_route_table for glued B>*i/O>*i prefixes.", "INFO")
+                log(f"Would upgrade pnet_routeoverlay.py ({', '.join(reasons)}).", "INFO")
                 return True
-            _atomic_write_text(rpath, src.replace(old_mi, new_mi, 1), mode=0o755, www_chown=False)
-            log("Upgraded pnet_routeoverlay.py parse_route_table (glued B>*i/O>*i).", "APPLIED")
+            _atomic_write_text(rpath, new_up, mode=0o755, www_chown=False)
+            log(f"Upgraded pnet_routeoverlay.py ({', '.join(reasons)}).", "APPLIED")
             return True
-        log("pnet_routeoverlay.py already contains parallel-link & EOS/FRR/IPv6 overlay fixes.", "FIXED")
+        log("pnet_routeoverlay.py already contains parallel-link & EOS/FRR/IPv6 overlay fixes (v2).", "FIXED")
         return True
     if check_mode:
         log("pnet_routeoverlay.py needs parallel-link & EOS/FRR/IPv6 fixes (--check failed).", "WARN")
@@ -345,7 +467,8 @@ def patch_routeoverlay(root="/", dry_run=False, check_mode=False):
         re.DOTALL,
     )
     new_parse_ospf = f'''def parse_ospf_if_brief(raw):
-    """{ROUTEOV_MARKER} -> {{canon_if: {{"cost": int, "area": str, "state": str, "nbrs": str}}}}.
+    """{ROUTEOV_MARKER}
+    {ROUTEOV_V2_MARKER} -> {{canon_if: {{"cost": int, "area": str, "state": str, "nbrs": str}}}}.
     Handles IOS, NX-OS, Arista EOS (with VRF column), FRR/Linux & OSPFv3 rows."""
     out = {{}}
     for ln in (raw or "").splitlines():
@@ -624,91 +747,10 @@ def _edge_costs(adjacencies, if_cost_by_node):
         return False
     new_src = prt_re.sub(lambda _: new_prt, new_src, count=1)
 
-    # 5. Update trace_bgp to preserve physical parallel links with a_if/b_if
-    bgp_re = re.compile(
-        r"    path_dir, path_order, ecmp_edges, origin = \{\}, \{\}, set\(\), set\(\).*?\"origin\": sorted\(origin\), \"notes\": notes\}",
-        re.DOTALL,
-    )
-    new_bgp = '''    path_dir, path_order, ecmp_links, origin = {}, {}, set(), set()
-    link_dir, link_order = {}, {}
-    notes, visited = [], set()
-    queue = [(root, 0)]
-    while queue:
-        node, hop = queue.pop(0)
-        if node in visited:
-            continue
-        visited.add(node)
-        raw = cef_by_node.get(str(node), cef_by_node.get(node, ""))
-        nos = nos_by_node.get(str(node), nos_by_node.get(node, "ios"))
-        cef = parse_route(raw) if nos == "nxos" else parse_cef(raw)
-        if cef["local"] or cef["attached"]:
-            origin.add(node)
-        nh = cef["nexthops"]
-        is_ecmp = len(nh) > 1
-        for h in nh:
-            h_if = canon_if(h["iface"]) if h.get("iface") else ""
-            peer = ip2node.get(h["ip"]) if h.get("ip") else None
-            if h_if and ifpeer.get((node, h_if)) is not None:
-                direct_p = ifpeer.get((node, h_if))
-                if peer is None or peer == direct_p:
-                    peer = direct_p
-            if peer is None and h_if:
-                peer = ifpeer.get((node, h_if))
-            if peer is None:
-                notes.append("node %s forwards %s to a next-hop not on the canvas" % (node, h.get("iface") or h.get("ip") or "?"))
-                continue
-            seg = _bfs_path(node, peer)
-            if not seg:
-                notes.append("node %s next-hop %s not reachable across the canvas" % (node, h.get("ip") or peer))
-                continue
-            for idx_seg, (x, y) in enumerate(seg):
-                a, b = (x, y) if x < y else (y, x)
-                if (a, b) not in path_dir:
-                    path_dir[(a, b)] = "a2b" if x < y else "b2a"
-                    path_order[(a, b)] = hop
-                # If exact local egress interface matches a physical link (hop-0 direct or first leg), tag physical edge
-                matched_phys = False
-                if idx_seg == 0 and h_if:
-                    for adj_e in adjacencies:
-                        ea, eb, ea_if, eb_if = _link_key_pair(adj_e)
-                        if (ea, eb) == (a, b) and ((x == ea and ea_if == h_if) or (x == eb and eb_if == h_if)):
-                            lk = (ea, eb, ea_if, eb_if)
-                            link_dir.setdefault(lk, "a2b" if x < y else "b2a")
-                            link_order.setdefault(lk, hop)
-                            if is_ecmp:
-                                ecmp_links.add(lk)
-                            matched_phys = True
-                if not matched_phys:
-                    for adj_e in adjacencies:
-                        lk = _link_key_pair(adj_e)
-                        if (lk[0], lk[1]) == (a, b):
-                            link_dir.setdefault(lk, "a2b" if x < y else "b2a")
-                            link_order.setdefault(lk, hop)
-                            if is_ecmp:
-                                ecmp_links.add(lk)
-            if peer not in visited:
-                queue.append((peer, hop + 1))
-
-    edges, seen = [], set()
-    for e in adjacencies:
-        a, b, a_if, b_if = _link_key_pair(e)
-        k = (a, b, a_if, b_if)
-        if k in seen:
-            continue
-        seen.add(k)
-        edges.append({
-            "a": a, "b": b, "a_if": a_if, "b_if": b_if,
-            "in_path": k in link_dir,
-            "order": link_order.get(k),
-            "dir": link_dir.get(k),
-            "ecmp": k in ecmp_links,
-        })
-    return {"root": root, "prefix": prefix, "edges": edges,
-            "origin": sorted(origin), "notes": notes}'''
-    if not bgp_re.search(new_src):
-        log("Could not match trace_bgp core in pnet_routeoverlay.py", "WARN")
+    # 5. Preserve stock 8.4.7 trace_bgp() (already implements 3-tuple edge_idx, _owner_path, _select_path & a_if/b_if)
+    if "_select_path(" not in new_src or "for (x, y, edge_idx) in seg:" not in new_src:
+        log("pnet_routeoverlay.py trace_bgp() does not match expected 8.4.7 edge_idx implementation; skipping overwrite.", "WARN")
         return False
-    new_src = bgp_re.sub(lambda _: new_bgp, new_src, count=1)
 
     # 6. Update trace_eigrp to preserve parallel physical links + a_if/b_if
     eig_re = re.compile(

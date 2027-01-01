@@ -1657,6 +1657,34 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
                 log("Hardened createjundisk.sh (nbd check, partprobe wait, EXIT trap).", "APPLIED")
                 ok_count += 1
 
+    # 15l. /opt/ovf/ovfconfig.sh: fix broken 'sed -e -e' (missing -i) & unquoted 'rm -rf $FILE'
+    ovfc_p = "/opt/ovf/ovfconfig.sh"
+    if os.path.isfile(ovfc_p):
+        ovfc_src = open(ovfc_p, "r", encoding="utf-8", errors="replace").read()
+        ovfc_new = ovfc_src.replace(
+            "sed -e -e 's/.*CONFIGURE_INTERFACES=.*/CONFIGURE_INTERFACES=no/' /etc/default/networking",
+            "sed -i -e 's/.*CONFIGURE_INTERFACES=.*/CONFIGURE_INTERFACES=no/' /etc/default/networking",
+        ).replace(
+            "\nrm -rf $FILE\n",
+            '\nrm -f -- "$FILE"\n',
+        )
+        if ovfc_new != ovfc_src:
+            if check_mode:
+                log(f"{ovfc_p} contains broken 'sed -e -e' or unquoted 'rm -rf $FILE' (--check failed).", "WARN")
+                fail_count += 1
+            elif dry_run:
+                log(f"Would fix 'sed -e -e' and quote 'rm -f -- \"$FILE\"' in {ovfc_p} (Dry Run).", "APPLIED")
+                ok_count += 1
+            else:
+                if not os.path.exists(ovfc_p + ".orig"):
+                    shutil.copy2(ovfc_p, ovfc_p + ".orig")
+                mode = os.stat(ovfc_p).st_mode & 0o777
+                _atomic_write_text(ovfc_p, ovfc_new, mode or 0o755)
+                log(f"Fixed 'sed -i -e' and quoted 'rm -f -- \"$FILE\"' in {ovfc_p}.", "APPLIED")
+                ok_count += 1
+        else:
+            ok_count += 1
+
     # 15k. ishare2/devices.json: fix TinyLinux UTF-8 em-dash mojibake (upgrade-safe)
     dj_p = "/opt/unetlab/html/ishare2/devices.json"
     if os.path.isfile(dj_p):
