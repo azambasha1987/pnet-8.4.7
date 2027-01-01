@@ -547,6 +547,9 @@ html[data-azam-skin] .topbar-logo {
   --lg-field-border: var(--azam-border-strong);
   --lg-text: var(--azam-text);
   --lg-text-dim: var(--azam-text-dim);
+  --lg-photo-text: var(--azam-text);
+  --lg-photo-text-dim: var(--azam-text-dim);
+  --lg-photo-accent: var(--azam-accent);
   --lg-accent: var(--azam-btn-bg);
   --lg-accent-hov: var(--azam-btn-hov);
   --lg-on-accent: var(--azam-on-btn);
@@ -672,6 +675,24 @@ html[data-azam-skin] body.azam-login-active .brand-text {
   font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.015em;
+  color: var(--azam-text);
+}
+
+html[data-azam-skin] body.azam-login-active .brand-text::after {
+  background: var(--azam-accent);
+}
+
+html[data-azam-skin] body.azam-login-active .login-header {
+  color: var(--azam-text);
+}
+
+html[data-azam-skin] body.azam-login-active .version-line,
+html[data-azam-skin] body.azam-login-active .default-account {
+  color: var(--azam-text-dim);
+}
+
+html[data-azam-skin] body.azam-login-active .default-account strong,
+html[data-azam-skin] body.azam-login-active .footnote {
   color: var(--azam-text);
 }
 
