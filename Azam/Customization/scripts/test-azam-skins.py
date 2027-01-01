@@ -481,7 +481,7 @@ def run_live(base_url, user, pw, out_dir):
                     const inner = document.querySelector('.azam-brand-halo-inner');
                     const logo = document.getElementById('brand-logo');
                     const pw = document.getElementById('password');
-                    const eye = document.querySelector('.azam-pw-toggle');
+                    const eye = document.querySelector('#password-toggle, .pw-toggle');
                     const hBtn = document.querySelector('.azam-seg-btn[data-val="html5"]');
                     const sel = document.getElementById('console-pref');
                     if (!halo || !inner || !logo || !pw || !eye || !hBtn || !sel) return { ok: false };

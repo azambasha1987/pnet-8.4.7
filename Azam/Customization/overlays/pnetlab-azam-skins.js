@@ -339,43 +339,7 @@
       });
     }
 
-    // Password eye toggle button (skip when 8.4.7 ships native #password-toggle / .pw-wrap)
-    var pass = document.getElementById('password');
-    var hasNativePwToggle = !!(document.getElementById('password-toggle') || (pass && pass.closest && pass.closest('.pw-wrap')));
-    if (pass && !hasNativePwToggle && pass.parentElement && !pass.parentElement.classList.contains('azam-pw-wrap')) {
-      var pwWrap = document.createElement('div');
-      pwWrap.className = 'azam-pw-wrap';
-      pass.parentElement.insertBefore(pwWrap, pass);
-      pwWrap.appendChild(pass);
-
-      var eyeBtn = document.createElement('button');
-      eyeBtn.type = 'button';
-      eyeBtn.className = 'azam-pw-toggle';
-      eyeBtn.setAttribute('aria-label', 'Show password');
-      eyeBtn.setAttribute('aria-pressed', 'false');
-      var EYE_OPEN =
-        '<svg viewBox="0 0 24 24" aria-hidden="true">' +
-          '<path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/>' +
-          '<circle cx="12" cy="12" r="3"/>' +
-        '</svg>';
-      var EYE_OFF =
-        '<svg viewBox="0 0 24 24" aria-hidden="true">' +
-          '<path d="M17.94 17.94A10.4 10.4 0 0 1 12 19.5c-6.2 0-10-7.5-10-7.5a18.5 18.5 0 0 1 5.06-5.94"/>' +
-          '<path d="M9.9 4.24A9.1 9.1 0 0 1 12 4.5c6.2 0 10 7.5 10 7.5a18.5 18.5 0 0 1-2.16 3.19"/>' +
-          '<path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>' +
-          '<line x1="2" y1="2" x2="22" y2="22"/>' +
-        '</svg>';
-      eyeBtn.innerHTML = EYE_OPEN;
-      eyeBtn.addEventListener('click', function () {
-        var show = pass.type === 'password';
-        pass.type = show ? 'text' : 'password';
-        eyeBtn.innerHTML = show ? EYE_OFF : EYE_OPEN;
-        eyeBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
-        eyeBtn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
-      });
-      pwWrap.appendChild(eyeBtn);
-    }
-
+    // Native 8.4.7 login ships #password-toggle / .pw-wrap (legacy .azam-pw-* fallback removed for 8.4.7+)
     // Segmented pill (Default | HTML5) synced to #console-pref
     var sel = document.getElementById('console-pref');
     if (sel && sel.parentElement && !sel.parentElement.querySelector('.azam-seg')) {

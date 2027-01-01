@@ -45,11 +45,11 @@ type ConsolePolicyEntry struct {
 	UpdatedAt string          `json:"updated_at,omitempty"`
 }
 
-// PolicyStore persists per-user and per-role console policies (GAP-02).
+// PolicyStore persists per-role and per-protocol console overrides (GAP-02).
+// Per-user console_mode (any/html5/native) is native in PNETLab 8.4.7.
 type PolicyStore struct {
 	mu    sync.RWMutex
 	path  string
-	Users map[string]ConsolePolicyEntry `json:"users"`
 	Roles map[string]ConsolePolicyEntry `json:"roles"`
 }
 
@@ -133,7 +133,6 @@ func NewClient(upstreamBase, policyPath string) *Client {
 	}
 	ps := &PolicyStore{
 		path:  policyPath,
-		Users: make(map[string]ConsolePolicyEntry),
 		Roles: make(map[string]ConsolePolicyEntry),
 	}
 	_ = ps.Load()
@@ -152,12 +151,12 @@ func NewClient(upstreamBase, policyPath string) *Client {
 	}
 }
 
-// Load reads persisted GAP-02 policy rules from disk if present.
+// Load reads persisted GAP-02 role/protocol policy rules from disk if present.
+// Any legacy "users" entries from 8.4.6 are ignored (per-user console_mode is native in 8.4.7).
 func (p *PolicyStore) Load() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	var disk struct {
-		Users map[string]ConsolePolicyEntry `json:"users"`
 		Roles map[string]ConsolePolicyEntry `json:"roles"`
 	}
 	if err := common.ReadJSONFile(p.path, &disk); err != nil {
@@ -165,9 +164,6 @@ func (p *PolicyStore) Load() error {
 			return nil
 		}
 		return err
-	}
-	if disk.Users != nil {
-		p.Users = disk.Users
 	}
 	if disk.Roles != nil {
 		p.Roles = disk.Roles
@@ -188,19 +184,19 @@ func clonePolicyMap(src map[string]ConsolePolicyEntry) map[string]ConsolePolicyE
 	return dst
 }
 
-// Save atomically writes policy rules to disk from a deep-cloned snapshot.
+// Save atomically writes role/protocol policy rules to disk from a deep-cloned snapshot.
 func (p *PolicyStore) Save() error {
 	p.mu.RLock()
 	snap := map[string]any{
-		"users": clonePolicyMap(p.Users),
 		"roles": clonePolicyMap(p.Roles),
 	}
 	p.mu.RUnlock()
 	return common.AtomicWriteJSON(p.path, snap, 0o640)
 }
 
-// EffectivePolicy resolves user override -> role default -> ModeAny.
-func (p *PolicyStore) EffectivePolicy(username, role string) ConsolePolicyEntry {
+// EffectivePolicy resolves role default & per-protocol overrides -> ModeAny.
+// The username argument is retained for call-site compatibility; per-user console_mode is native in 8.4.7.
+func (p *PolicyStore) EffectivePolicy(_ string, role string) ConsolePolicyEntry {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	res := ConsolePolicyEntry{
@@ -216,18 +212,8 @@ func (p *PolicyStore) EffectivePolicy(username, role string) ConsolePolicyEntry 
 				res.Protocols[strings.ToLower(k)] = v
 			}
 		}
-	}
-	if up, ok := p.Users[strings.TrimSpace(username)]; ok {
-		if ValidMode(up.Default) {
-			res.Default = up.Default
-		}
-		for k, v := range up.Protocols {
-			if ValidMode(v) {
-				res.Protocols[strings.ToLower(k)] = v
-			}
-		}
-		res.UpdatedBy = up.UpdatedBy
-		res.UpdatedAt = up.UpdatedAt
+		res.UpdatedBy = rp.UpdatedBy
+		res.UpdatedAt = rp.UpdatedAt
 	}
 	return res
 }
@@ -245,8 +231,12 @@ func (e ConsolePolicyEntry) ModeForProtocol(proto string) Mode {
 	return ModeAny
 }
 
-// SetPolicy stores either a user or role policy entry.
+// SetPolicy stores a role-level console policy entry (with optional per-protocol overrides).
+// Per-user console_mode is handled natively by PNETLab 8.4.7.
 func (p *PolicyStore) SetPolicy(scope, target string, entry ConsolePolicyEntry, actor string) error {
+	if scope != "role" {
+		return errors.New("policy scope must be 'role' (per-user console_mode is native in PNETLab 8.4.7)")
+	}
 	target = strings.TrimSpace(target)
 	if target == "" || len(target) > 64 {
 		return errors.New("invalid policy target")
@@ -273,44 +263,30 @@ func (p *PolicyStore) SetPolicy(scope, target string, entry ConsolePolicyEntry, 
 	entry.UpdatedBy = actor
 	entry.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 
-	if scope != "role" && scope != "user" {
-		return errors.New("policy scope must be 'user' or 'role'")
-	}
 	p.mu.Lock()
-	usersClone := clonePolicyMap(p.Users)
 	rolesClone := clonePolicyMap(p.Roles)
 	clearEntry := entry.Default == ModeAny && len(cleanProtos) == 0
-	if scope == "role" {
-		rk := strings.ToLower(target)
-		if clearEntry {
-			delete(rolesClone, rk)
-		} else {
-			rolesClone[rk] = entry
-		}
+	rk := strings.ToLower(target)
+	if clearEntry {
+		delete(rolesClone, rk)
 	} else {
-		if clearEntry {
-			delete(usersClone, target)
-		} else {
-			usersClone[target] = entry
-		}
+		rolesClone[rk] = entry
 	}
-	snap := map[string]any{"users": usersClone, "roles": rolesClone}
+	snap := map[string]any{"roles": rolesClone}
 	if err := common.AtomicWriteJSON(p.path, snap, 0o640); err != nil {
 		p.mu.Unlock()
 		return err
 	}
-	p.Users = usersClone
 	p.Roles = rolesClone
 	p.mu.Unlock()
 	return nil
 }
 
-// Snapshot returns a deep copy of all configured policies for admin inspection.
+// Snapshot returns a deep copy of all configured role/protocol policies for admin inspection.
 func (p *PolicyStore) Snapshot() map[string]any {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	return map[string]any{
-		"users": clonePolicyMap(p.Users),
 		"roles": clonePolicyMap(p.Roles),
 	}
 }

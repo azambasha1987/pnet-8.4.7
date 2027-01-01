@@ -1,4 +1,5 @@
-// GAP-02: Admin Forced Console Policy panel inside Users/Roles SPA view
+// GAP-02: Admin Role & Protocol Console Overrides inside Users/Roles SPA view
+// (Per-user console_mode any/html5/native is managed natively in PNETLab 8.4.7 Users.)
 import { apiJSON, createModal } from '/ext/loader.js?v=evepnet201';
 
 let mountedBtn = false;
@@ -10,7 +11,7 @@ export function mountUsersConsolePolicy() {
   const btn = document.createElement('button');
   btn.className = 'ep-btn ep-btn-primary';
   btn.dataset.epRoute = 'users';
-  btn.textContent = 'Console Policy (GAP-02)';
+  btn.textContent = 'Role/Protocol Console Policy';
   btn.onclick = openPolicyModal;
   bar.appendChild(btn);
 }
@@ -24,18 +25,26 @@ function createMainBar() {
 }
 
 async function openPolicyModal() {
-  const { body } = createModal('Forced Console Mode Policy (User / Role / Protocol)');
+  const { body } = createModal('Console Mode Overrides (Role & Protocol)');
+  const note = document.createElement('div');
+  note.className = 'ep-status-note';
+  note.style.marginBottom = '8px';
+  note.textContent = 'Per-user console_mode (any / html5 / native) is managed natively in PNETLab 8.4.7 Users. Use this panel for role-wide defaults and per-protocol overrides.';
   const card = document.createElement('div');
   card.className = 'ep-card';
   card.innerHTML = `
     <div class="ep-grid ep-grid-2">
-      <div><label>Scope</label><select id="ep-pol-scope" class="ep-select"><option value="user">User</option><option value="role">Role</option></select></div>
       <div>
-        <label id="ep-pol-target-lbl">Target Username</label>
-        <input id="ep-pol-target" list="ep-pol-roles" class="ep-input" placeholder="e.g. admin or alice">
-        <datalist id="ep-pol-roles"></datalist>
+        <label id="ep-pol-target-lbl">Target Role ID / Name (8.4.7 Admin = <code>0</code>)</label>
+        <input id="ep-pol-target" list="ep-pol-roles" class="ep-input" placeholder="Select or type role (e.g. 0, 1, editor)">
+        <datalist id="ep-pol-roles">
+          <option value="0" label="Admin (role ID 0)"></option>
+          <option value="1" label="User (role ID 1)"></option>
+          <option value="editor" label="Editor"></option>
+          <option value="viewer" label="Viewer"></option>
+        </datalist>
       </div>
-      <div><label>Default Console Mode</label><select id="ep-pol-def" class="ep-select"><option value="any">any (Unlocked)</option><option value="native">native (Forced Native)</option><option value="html5">html5 (Forced HTML5)</option></select></div>
+      <div><label>Role Default Mode</label><select id="ep-pol-def" class="ep-select"><option value="any">any (Unlocked)</option><option value="native">native (Forced Native)</option><option value="html5">html5 (Forced HTML5)</option></select></div>
       <div><label>Telnet Override</label><select id="ep-pol-telnet" class="ep-select"><option value="any">inherit</option><option value="native">native</option><option value="html5">html5</option></select></div>
       <div><label>SSH Override</label><select id="ep-pol-ssh" class="ep-select"><option value="any">inherit</option><option value="native">native</option><option value="html5">html5</option></select></div>
       <div><label>VNC Override</label><select id="ep-pol-vnc" class="ep-select"><option value="any">inherit</option><option value="native">native</option><option value="html5">html5</option></select></div>
@@ -44,7 +53,7 @@ async function openPolicyModal() {
       <div><label>HTML5 Desktop Override</label><select id="ep-pol-h5d" class="ep-select"><option value="any">inherit</option><option value="native">native</option><option value="html5">html5</option></select></div>
     </div>
     <div class="ep-row" style="margin-top:10px">
-      <button id="ep-pol-save" class="ep-btn ep-btn-primary">Save Console Policy</button>
+      <button id="ep-pol-save" class="ep-btn ep-btn-primary">Save Role Policy</button>
       <button id="ep-pol-clear" class="ep-btn ep-btn-danger">Clear / Reset Override</button>
       <span id="ep-pol-msg" class="ep-status-note"></span>
     </div>
@@ -52,34 +61,7 @@ async function openPolicyModal() {
   const listCard = document.createElement('pre');
   listCard.className = 'ep-card';
   listCard.style.fontSize = '11px';
-  body.append(card, listCard);
-
-  const scopeSel = card.querySelector('#ep-pol-scope');
-  const targetLbl = card.querySelector('#ep-pol-target-lbl');
-  const targetIn = card.querySelector('#ep-pol-target');
-  const rolesList = card.querySelector('#ep-pol-roles');
-  const ROLE_PRESETS = [
-    ['0', 'Admin (role ID 0)'],
-    ['1', 'User (role ID 1)'],
-    ['editor', 'Editor'],
-    ['viewer', 'Viewer'],
-  ];
-  const syncScopeUI = () => {
-    const isRole = scopeSel.value === 'role';
-    targetLbl.innerHTML = isRole ? 'Target Role ID / Name (8.4.7 Admin = <code>0</code>)' : 'Target Username';
-    targetIn.placeholder = isRole ? 'Select or type role (e.g. 0, 1, editor)' : 'e.g. admin or alice';
-    rolesList.innerHTML = '';
-    if (isRole) {
-      for (const [val, label] of ROLE_PRESETS) {
-        const opt = document.createElement('option');
-        opt.value = val;
-        opt.label = label;
-        rolesList.appendChild(opt);
-      }
-    }
-  };
-  scopeSel.onchange = syncScopeUI;
-  syncScopeUI();
+  body.append(note, card, listCard);
 
   const refresh = async () => {
     try {
@@ -98,7 +80,7 @@ async function openPolicyModal() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          scope: card.querySelector('#ep-pol-scope').value,
+          scope: 'role',
           target: card.querySelector('#ep-pol-target').value.trim(),
           default: card.querySelector('#ep-pol-def').value,
           protocols: {
@@ -122,7 +104,7 @@ async function openPolicyModal() {
     const msg = card.querySelector('#ep-pol-msg');
     const target = card.querySelector('#ep-pol-target').value.trim();
     if (!target) {
-      msg.textContent = 'Enter a username or role target to clear.';
+      msg.textContent = 'Enter a role target to clear.';
       return;
     }
     try {
@@ -130,7 +112,7 @@ async function openPolicyModal() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          scope: card.querySelector('#ep-pol-scope').value,
+          scope: 'role',
           target,
           default: 'any',
           protocols: {},
@@ -143,7 +125,7 @@ async function openPolicyModal() {
       card.querySelector('#ep-pol-rdp').value = 'any';
       card.querySelector('#ep-pol-spice').value = 'any';
       card.querySelector('#ep-pol-h5d').value = 'any';
-      msg.textContent = 'Override reset to any (unlocked).';
+      msg.textContent = 'Role override reset to any (unlocked).';
       await refresh();
     } catch (e) {
       msg.textContent = e.message;

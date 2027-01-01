@@ -18,7 +18,9 @@ if [ ! -f "$APPLIER" ]; then
 fi
 
 mkdir -p /run/lock
-exec 9>/run/lock/eve-pnet-selfheal.lock
+# Share lock with pnet-azam-selfheal and install-azam-skins.py so APT/path hooks never race
+# on /etc/pnetlab/webd.conf, pnetlab-webd.socket.d/override.conf, or service restarts.
+exec 9>/run/lock/pnet-azam-patches.lock
 if ! flock -w 180 9; then
     [ "$MODE" = "apt" ] && exit 0 || exit 1
 fi

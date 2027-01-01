@@ -87,9 +87,9 @@
     {
       "id": "ZERO_BLUR_STUDIO_UI",
       "target_glob": "install-pnetlab-*-resolute.sh",
-      "description": "Verify installer hooks Azam/Customization zero-blur 7+7 distinct themes & studio skins (companion check: patch-zero-blur-ui.py)",
+      "description": "Verify installer hooks Azam/Customization zero-blur 10+7 distinct visible themes & studio skins",
       "action": "bundle_hook_check",
-      "markers": ["Azam/Customization/scripts/install-azam-skins.py", "patch-zero-blur-ui.py"],
+      "markers": ["Azam/Customization/scripts/install-azam-skins.py"],
       "label": "Zero-blur Studio UI & 7+7 skins"
     },
     {

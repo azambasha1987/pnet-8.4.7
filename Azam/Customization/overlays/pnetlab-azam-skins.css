@@ -685,7 +685,7 @@ html[data-azam-skin] body.azam-login-active .field input {
   border-radius: 8px;
 }
 
-/* Password field + crisp eye toggle (supports both native 8.4.7 .pw-wrap/.pw-toggle and legacy .azam-pw-wrap) */
+/* Password field + crisp eye toggle (native 8.4.7 .pw-wrap/.pw-toggle; legacy .azam-pw-* removed) */
 html[data-azam-skin] body.azam-login-active .pw-toggle {
   color: var(--azam-text-dim);
 }
@@ -696,48 +696,6 @@ html[data-azam-skin] body.azam-login-active .pw-toggle:hover {
 html[data-azam-skin] body.azam-login-active .pw-toggle:focus-visible {
   outline: 2px solid var(--azam-accent);
   outline-offset: -3px;
-}
-
-.azam-pw-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-html[data-azam-skin] body.azam-login-active .azam-pw-wrap input {
-  padding-right: 40px;
-}
-
-.azam-pw-toggle {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 30px;
-  height: 30px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--azam-text-dim);
-  cursor: pointer;
-}
-
-.azam-pw-toggle:hover {
-  color: var(--azam-text);
-  background: rgba(var(--azam-accent-rgb), 0.14);
-}
-
-.azam-pw-toggle svg {
-  width: 16px;
-  height: 16px;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 /* Default | HTML5 segmented console control (keeps real <select id="console-pref"> synced) */

@@ -48,6 +48,7 @@ HOST_PATCH_SCRIPTS = (
     ("patch-console-names.py", "console tab names patch"),
     ("patch-canvas-fitview.py", "canvas Fit View centering patch"),
     ("patch-deco-styles.py", "canvas decoration style preservation patch"),
+    ("patch-svg-opacity.py", "SVG opacity & rounded-rect preservation patch"),
     ("patch-network-watcher.py", "Network Watcher UI/ECMP/telemetry patch"),
     ("patch-protocol-inspector.py", "Protocol Inspector UI/ECMP/IPv6/VLAN patch"),
     ("patch-topology-overlays.py", "Topology Overlays UI/ECMP/EOS/FRR/IPv6 patch"),
@@ -1409,35 +1410,7 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
         else:
             ok_count += 1
 
-    # 15. Fix stock 8.4.7resolute1 (and legacy 8.4.6resolute1) script, logrotate, and systemd defects (Bugs 39-43)
-    # 15a. Executable 0o755 prep_*.sh scripts missing #!/bin/bash shebang (Bug 43)
-    missing_sb_fixed = []
-    missing_sb_dirty = []
-    for sb_name in ("prep_cat9kvq200.sh", "prep_cat9kvuadp.sh", "prep_isrv.sh"):
-        sb_p = os.path.join("/opt/unetlab/config_scripts", sb_name)
-        if not os.path.isfile(sb_p):
-            continue
-        sb_src = open(sb_p, "r", encoding="utf-8", errors="replace").read()
-        if not sb_src.startswith("#!"):
-            if check_mode or dry_run:
-                missing_sb_dirty.append(sb_name)
-            else:
-                if not os.path.exists(sb_p + ".orig"):
-                    shutil.copy2(sb_p, sb_p + ".orig")
-                _atomic_write_text(sb_p, "#!/bin/bash\n" + sb_src, 0o755)
-                missing_sb_fixed.append(sb_name)
-    if missing_sb_dirty:
-        msg = f"Executable script(s) missing shebang: {', '.join(missing_sb_dirty)}"
-        if check_mode:
-            log(f"{msg} (Bug 43 --check failed).", "WARN")
-            fail_count += 1
-        else:
-            log(f"Would prepend #!/bin/bash to {msg} (Dry Run).", "APPLIED")
-            ok_count += 1
-    elif missing_sb_fixed:
-        log(f"Prepended #!/bin/bash to {', '.join(missing_sb_fixed)}.", "APPLIED")
-        ok_count += 1
-
+    # 15. Fix stock 8.4.7resolute1 script, logrotate, and systemd defects (Bugs 39, 40, 42, 44; Bugs 41 & 43 resolved upstream in 8.4.7)
     # 15b. init_ceos.sh: dead tcp://127.0.0.1:4243 & legacy 3-segment Docker name (Bug 39)
     init_ceos_p = "/opt/unetlab/config_scripts/init_ceos.sh"
     if os.path.isfile(init_ceos_p):
@@ -1564,57 +1537,6 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
                     _atomic_write_text(c8k_p, c8k_new, 0o755)
                     log("Patched prep_c8000vcm.sh MIME boundary insertion and quoting.", "APPLIED")
                     ok_count += 1
-        else:
-            ok_count += 1
-
-    # 15d. prep_junosvex.sh: prevent cleanup_failed from running `rm -rfv /virtiob.qcow2` (Bug 41)
-    jv_p = "/opt/unetlab/config_scripts/prep_junosvex.sh"
-    if os.path.isfile(jv_p):
-        jv_src = open(jv_p, "r", encoding="utf-8", errors="replace").read()
-        if "rm -rfv $1/virtiob.qcow2" in jv_src or re.search(r"^\s*cleanup_failed\s*;?\s*$", jv_src, re.M):
-            if check_mode or dry_run:
-                if check_mode:
-                    log("prep_junosvex.sh calls cleanup_failed without $1 (risks rm -rfv /virtiob.qcow2) (Bug 41 --check failed).", "WARN")
-                    fail_count += 1
-                else:
-                    log("Would harden prep_junosvex.sh cleanup_failed quoting (Dry Run).", "APPLIED")
-                    ok_count += 1
-            else:
-                if not os.path.exists(jv_p + ".orig"):
-                    shutil.copy2(jv_p, jv_p + ".orig")
-                jv_new = (
-                    "#!/bin/bash\n"
-                    "# Hardened by Azam/Patches (Bug 41): safe quoting & never deletes /virtiob.qcow2\n"
-                    'NODE_DIR="${1:?usage: $0 <node_dir>}"\n'
-                    'LOOPDEV=""\n'
-                    'cleanup () {\n'
-                    '\techo "Cleaning up..."\n'
-                    '\tumount -f -q "$MNTDIR" 2>/dev/null || true\n'
-                    '\t[ -n "$LOOPDEV" ] && losetup -d "$LOOPDEV" 2>/dev/null || true\n'
-                    '\t[ -n "$STAGING" ] && rm -rfv -- "$STAGING"\n'
-                    '\t[ -n "$MNTDIR" ] && rm -rfv -- "$MNTDIR"\n'
-                    '}\n'
-                    'cleanup_failed () {\n'
-                    '\tcleanup\n'
-                    '\t[ -n "$NODE_DIR" ] && rm -rfv -- "${NODE_DIR}/virtiob.qcow2"\n'
-                    '\texit 1\n'
-                    '}\n'
-                    'STAGING="$(mktemp -d -p /var/tmp)"\n'
-                    'MNTDIR="$(mktemp -d -p /var/tmp)"\n'
-                    'mkdir -p "${STAGING}/config"\n'
-                    'cp -v -- "${NODE_DIR}/startup-config" "${STAGING}/config/juniper.conf" || cleanup_failed\n'
-                    'qemu-img create -f raw "${NODE_DIR}/virtiob.qcow2" 1M || cleanup_failed\n'
-                    'LOOPDEV="$(losetup --show -f "${NODE_DIR}/virtiob.qcow2")" || cleanup_failed\n'
-                    'mkfs.vfat -v -n "vmm-data" "$LOOPDEV" || { echo "Failed to format disk $LOOPDEV; exiting"; cleanup_failed; }\n'
-                    'mount -t vfat "$LOOPDEV" "$MNTDIR" || { echo "Failed to mount metadisk $LOOPDEV; exiting"; cleanup_failed; }\n'
-                    '(cd "$STAGING" && tar cvzf "${MNTDIR}/vmm-config.tgz" .) || cleanup_failed\n'
-                    'cleanup\n'
-                    'echo "Config disk ${NODE_DIR}/virtiob.qcow2 created"\n'
-                    'exit 0\n'
-                )
-                _atomic_write_text(jv_p, jv_new, 0o755)
-                log("Hardened prep_junosvex.sh cleanup_failed and quoting.", "APPLIED")
-                ok_count += 1
         else:
             ok_count += 1
 
@@ -1968,10 +1890,8 @@ def rollback(host_only=False):
             "/opt/unetlab/config_scripts/init_cat9kvuadp.sh",
             "/opt/unetlab/config_scripts/prep_cat9kvq200.sh",
             "/opt/unetlab/config_scripts/init_cat9kvq200.sh",
-            "/opt/unetlab/config_scripts/prep_isrv.sh",
             "/opt/unetlab/config_scripts/init_ceos.sh",
             "/opt/unetlab/config_scripts/prep_c8000vcm.sh",
-            "/opt/unetlab/config_scripts/prep_junosvex.sh",
             "/opt/unetlab/config_scripts/prep_xrd.sh",
             "/opt/unetlab/html/ishare2/devices.json",
         ]

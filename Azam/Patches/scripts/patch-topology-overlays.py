@@ -123,14 +123,26 @@ def patch_lab_shell(root="/", dry_run=False, check_mode=False):
         if not has_fresh:
             m_zi = zi_re.search(new_content)
             if not m_zi:
-                log(f"{fname}: Could not locate Zi() cached-node guard (--check failed).", "WARN")
-                all_ok = False
-                continue
-            new_content = zi_re.sub(
-                lambda m: f"function {m.group('zi')}(){{{m.group('set')}({m.group('st')},!{m.group('get')}({m.group('st')})),{JS_FRESH_MARKER}{m.group('get')}({m.group('st')})?{m.group('gi')}():",
-                new_content,
-                count=1,
-            )
+                # 8.4.7resolute1 already fixed OV-BUG-04 upstream: toggling the panel calls Q0()
+                # unconditionally instead of caching with `n(ka).length||gi()`.
+                if re.search(
+                    r'function\s+[A-Za-z_$][\w$]*\(\)\{[A-Za-z_$][\w$]*\([A-Za-z_$][\w$]*,![A-Za-z_$][\w$]*\([A-Za-z_$][\w$]*\)\),[^;]*?fetch\("/pnq-overlay\.php\?list=1"',
+                    new_content,
+                ) or re.search(
+                    r'function\s+[A-Za-z_$][\w$]*\(\)\{[A-Za-z_$][\w$]*\(([A-Za-z_$][\w$]*),![A-Za-z_$][\w$]*\(\1\)\),([A-Za-z_$][\w$]*)\(\1\)\?[A-Za-z_$][\w$]*\(\):\(hr\.clear\(\)',
+                    new_content,
+                ):
+                    log(f"{fname}: OV-BUG-04 fresh node reload already resolved upstream in 8.4.7.", "FIXED")
+                else:
+                    log(f"{fname}: Could not locate Zi() cached-node guard (--check failed).", "WARN")
+                    all_ok = False
+                    continue
+            else:
+                new_content = zi_re.sub(
+                    lambda m: f"function {m.group('zi')}(){{{m.group('set')}({m.group('st')},!{m.group('get')}({m.group('st')})),{JS_FRESH_MARKER}{m.group('get')}({m.group('st')})?{m.group('gi')}():",
+                    new_content,
+                    count=1,
+                )
 
         if check_mode:
             log(f"{fname}: Needs Topology Overlays bundle patches (--check failed).", "WARN")

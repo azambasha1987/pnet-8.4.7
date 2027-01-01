@@ -93,7 +93,9 @@ func TestInjectStudioSkinMeta(t *testing.T) {
 
 func TestEnrichAuthPayloadLocksHTML5(t *testing.T) {
 	ps := auth.NewClient("", filepath.Join(t.TempDir(), "policy.json")).Policies
-	_ = ps.SetPolicy("user", "labuser", auth.ConsolePolicyEntry{Default: auth.ModeNative}, "admin")
+	if err := ps.SetPolicy("role", "editor", auth.ConsolePolicyEntry{Default: auth.ModeNative}, "admin"); err != nil {
+		t.Fatalf("SetPolicy role failed: %v", err)
+	}
 	in := []byte(`{"code":200,"data":{"username":"labuser","role":"editor","html5":1}}`)
 	out := EnrichAuthPayload(in, ps)
 	var doc map[string]any
@@ -445,5 +447,121 @@ func TestProxyPATv2GateAndMCPIntercept(t *testing.T) {
 	prx.ServeHTTP(callRec, mcpCall)
 	if callRec.Code != http.StatusOK || !strings.Contains(callRec.Body.String(), "channel_width_mhz") {
 		t.Fatalf("MCP tools/call failed: %d %s", callRec.Code, callRec.Body.String())
+	}
+}
+
+func TestProxyMCPMergeWithUpstream5701(t *testing.T) {
+	var seenAuth, seenSess string
+	mcpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenAuth = r.Header.Get("Authorization")
+		seenSess = r.Header.Get("Mcp-Session-Id")
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("event: ping\ndata: {}\n\n"))
+			return
+		}
+		if r.Header.Get("Authorization") == "Bearer bad-token" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(body), `"tools/list"`) {
+			if strings.Contains(r.Header.Get("Accept"), "sse-mode") {
+				w.Header().Set("Content-Type", "text/event-stream")
+				w.Header().Set("Mcp-Session-Id", "sess-sse")
+				_, _ = w.Write([]byte("event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":10,\"result\":{\"tools\":[{\"name\":\"console_send\",\"description\":\"native\"}]}}\n\n"))
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Mcp-Session-Id", "sess-json")
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"console_send","description":"native"}]}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"native-ok"}]}}`))
+	}))
+	defer mcpSrv.Close()
+
+	webd := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "not found", http.StatusNotFound)
+	}))
+	defer webd.Close()
+
+	prx, err := New(webd.URL, nil)
+	if err != nil {
+		t.Fatalf("proxy.New: %v", err)
+	}
+	prx.Wireless = wirelessctl.NewStore(t.TempDir(), snoop.NewStore())
+	if err := prx.SetMCPUpstream(mcpSrv.URL); err != nil {
+		t.Fatalf("SetMCPUpstream: %v", err)
+	}
+
+	// 1. JSON tools/list merges native console_send + wireless_* tools and preserves headers.
+	req := httptest.NewRequest(http.MethodPost, "https://localhost/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`))
+	req.Header.Set("Authorization", "Bearer native-mcp-token")
+	req.Header.Set("Mcp-Session-Id", "sess-in")
+	rec := httptest.NewRecorder()
+	prx.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("JSON merge status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if seenAuth != "Bearer native-mcp-token" || seenSess != "sess-in" {
+		t.Fatalf("headers not forwarded: auth=%q sess=%q", seenAuth, seenSess)
+	}
+	if rec.Header().Get("Mcp-Session-Id") != "sess-json" {
+		t.Fatalf("expected Mcp-Session-Id sess-json, got %q", rec.Header().Get("Mcp-Session-Id"))
+	}
+	if !strings.Contains(rec.Body.String(), "console_send") || !strings.Contains(rec.Body.String(), "wireless_replay_scenario") {
+		t.Fatalf("expected merged native + wireless tools, got %s", rec.Body.String())
+	}
+
+	// 2. SSE text/event-stream tools/list merges cleanly.
+	sseReq := httptest.NewRequest(http.MethodPost, "https://localhost/mcp/", strings.NewReader(`{"jsonrpc":"2.0","id":10,"method":"tools/list","params":{}}`))
+	sseReq.Header.Set("Accept", "application/json, text/event-stream, sse-mode")
+	sseRec := httptest.NewRecorder()
+	prx.ServeHTTP(sseRec, sseReq)
+	if sseRec.Code != http.StatusOK || !strings.Contains(sseRec.Body.String(), "console_send") || !strings.Contains(sseRec.Body.String(), "wireless_get_model") {
+		t.Fatalf("SSE merge failed: %d %s", sseRec.Code, sseRec.Body.String())
+	}
+
+	// 3. Non-wireless tools/call forwards to upstream 5701/mcp.
+	natCall := httptest.NewRequest(http.MethodPost, "https://localhost/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"console_send","arguments":{}}}`))
+	natRec := httptest.NewRecorder()
+	prx.ServeHTTP(natRec, natCall)
+	if natRec.Code != http.StatusOK || !strings.Contains(natRec.Body.String(), "native-ok") {
+		t.Fatalf("native tools/call failed: %d %s", natRec.Code, natRec.Body.String())
+	}
+
+	// 4. 401 from upstream 5701/mcp is passed through (never bypassed).
+	unauthReq := httptest.NewRequest(http.MethodPost, "https://localhost/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":4,"method":"tools/list","params":{}}`))
+	unauthReq.Header.Set("Authorization", "Bearer bad-token")
+	unauthRec := httptest.NewRecorder()
+	prx.ServeHTTP(unauthRec, unauthReq)
+	if unauthRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 pass-through, got %d", unauthRec.Code)
+	}
+
+	// 5. GET SSE stream forwards cleanly.
+	getReq := httptest.NewRequest(http.MethodGet, "https://localhost/mcp", nil)
+	getRec := httptest.NewRecorder()
+	prx.ServeHTTP(getRec, getReq)
+	if getRec.Code != http.StatusOK || !strings.Contains(getRec.Body.String(), "event: ping") {
+		t.Fatalf("GET SSE forward failed: %d %s", getRec.Code, getRec.Body.String())
+	}
+
+	// 6. Unreachable upstream falls back to wireless tools on tools/list, 502 on native tools/call.
+	mcpSrv.Close()
+	fbList := httptest.NewRequest(http.MethodPost, "https://localhost/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":5,"method":"tools/list","params":{}}`))
+	fbListRec := httptest.NewRecorder()
+	prx.ServeHTTP(fbListRec, fbList)
+	if fbListRec.Code != http.StatusOK || !strings.Contains(fbListRec.Body.String(), "wireless_replay_scenario") {
+		t.Fatalf("unreachable fallback tools/list failed: %d %s", fbListRec.Code, fbListRec.Body.String())
+	}
+	fbCall := httptest.NewRequest(http.MethodPost, "https://localhost/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"console_send","arguments":{}}}`))
+	fbCallRec := httptest.NewRecorder()
+	prx.ServeHTTP(fbCallRec, fbCall)
+	if fbCallRec.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 when upstream down for native call, got %d", fbCallRec.Code)
 	}
 }

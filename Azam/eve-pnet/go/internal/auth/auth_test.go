@@ -10,7 +10,6 @@ import (
 func TestPolicyHierarchy(t *testing.T) {
 	ps := &PolicyStore{
 		path:  filepath.Join(t.TempDir(), "policy.json"),
-		Users: make(map[string]ConsolePolicyEntry),
 		Roles: make(map[string]ConsolePolicyEntry),
 	}
 	if err := ps.SetPolicy("role", "editor", ConsolePolicyEntry{
@@ -19,21 +18,22 @@ func TestPolicyHierarchy(t *testing.T) {
 	}, "admin"); err != nil {
 		t.Fatalf("SetPolicy role failed: %v", err)
 	}
+	// Per-user scope is rejected because PNETLab 8.4.7 handles per-user console_mode natively.
 	if err := ps.SetPolicy("user", "alice", ConsolePolicyEntry{
-		Default:   ModeAny,
+		Default:   ModeNative,
 		Protocols: map[string]Mode{"telnet": ModeHTML5},
-	}, "admin"); err != nil {
-		t.Fatalf("SetPolicy user failed: %v", err)
+	}, "admin"); err == nil {
+		t.Fatal("expected per-user scope rejection on 8.4.7")
 	}
 
 	eff := ps.EffectivePolicy("alice", "editor")
 	if eff.ModeForProtocol("telnet") != ModeHTML5 {
-		t.Fatalf("expected telnet=html5, got %s", eff.ModeForProtocol("telnet"))
+		t.Fatalf("expected inherited role default telnet=html5, got %s", eff.ModeForProtocol("telnet"))
 	}
 	if eff.ModeForProtocol("vnc") != ModeNative {
-		t.Fatalf("expected inherited role rule vnc=native, got %s", eff.ModeForProtocol("vnc"))
+		t.Fatalf("expected role protocol override vnc=native, got %s", eff.ModeForProtocol("vnc"))
 	}
-	if ps.SetPolicy("user", "alice", ConsolePolicyEntry{
+	if ps.SetPolicy("role", "editor", ConsolePolicyEntry{
 		Default:   ModeAny,
 		Protocols: map[string]Mode{"badproto": ModeHTML5},
 	}, "admin") == nil {
@@ -62,12 +62,6 @@ func TestPolicyHierarchy(t *testing.T) {
 	}
 	if _, exists := ps.Roles["viewer"]; exists {
 		t.Fatal("expected cleared role entry to be deleted from Roles map")
-	}
-	if err := ps.SetPolicy("user", "alice", ConsolePolicyEntry{Default: ModeAny}, "admin"); err != nil {
-		t.Fatalf("clear alice policy failed: %v", err)
-	}
-	if _, exists := ps.Users["alice"]; exists {
-		t.Fatal("expected cleared user entry to be deleted from Users map")
 	}
 }
 

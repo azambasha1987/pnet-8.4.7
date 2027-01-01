@@ -291,6 +291,7 @@ func main() {
 		listenAddr   = flag.String("listen", envOrDefault("EVE_PNET_LISTEN", ":443"), "HTTPS or HTTP listen address")
 		httpRedirect = flag.String("http-redirect", envOrPresent("EVE_PNET_HTTP_REDIRECT", ":80"), "HTTP->HTTPS redirect address (empty to disable)")
 		upstream     = flag.String("upstream", envOrDefault("EVE_PNET_UPSTREAM", "http://127.0.0.1:8024"), "Upstream pnetlab-webd URL")
+		mcpUpstream  = flag.String("mcp-upstream", envOrDefault("EVE_PNET_MCP_UPSTREAM", "http://127.0.0.1:5701/mcp"), "Upstream native PNETLab 8.4.7 MCP endpoint URL")
 		tlsCert      = flag.String("tls-cert", "/etc/pnetlab/tls/pnetlab.crt", "TLS certificate path")
 		tlsKey       = flag.String("tls-key", "/etc/pnetlab/tls/pnetlab.key", "TLS key path")
 		noTLS        = flag.Bool("no-tls", os.Getenv("EVE_PNET_NO_TLS") == "1", "Serve plain HTTP (used behind Apache reverse proxy)")
@@ -313,6 +314,9 @@ func main() {
 	prx.PATs = ps
 	prx.Wireless = v2.Wireless
 	prx.PCAP = v2.PCAP
+	if err := prx.SetMCPUpstream(*mcpUpstream); err != nil {
+		log.Fatalf("invalid mcp-upstream %q: %v", *mcpUpstream, err)
+	}
 	prx.Hooks = proxy.DefaultRuntimeHooks()
 
 	srv := &server{

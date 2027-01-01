@@ -395,49 +395,7 @@ html:not([data-azam-skin]) .azam-default-brand-frame .brand-logo {
   user-select: none;
 }
 
-/* DEF-L5: Password eye toggle & segmented console pill on default login pages */
-html:not([data-azam-skin]) body.azam-default-login .azam-pw-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-html:not([data-azam-skin]) body.azam-default-login .azam-pw-wrap input {
-  padding-right: 40px;
-}
-
-html:not([data-azam-skin]) body.azam-default-login .azam-pw-toggle {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 30px;
-  height: 30px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--lg-text-dim);
-  cursor: pointer;
-}
-
-html:not([data-azam-skin]) body.azam-default-login .azam-pw-toggle:hover {
-  color: var(--lg-text);
-  background: color-mix(in srgb, var(--lg-accent) 14%, transparent);
-}
-
-html:not([data-azam-skin]) body.azam-default-login .azam-pw-toggle svg {
-  width: 16px;
-  height: 16px;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
+/* DEF-L5: Segmented console pill on default login pages (native 8.4.7 .pw-wrap/.pw-toggle used directly) */
 html:not([data-azam-skin]) body.azam-default-login .azam-seg {
   display: grid;
   grid-template-columns: 1fr 1fr;
