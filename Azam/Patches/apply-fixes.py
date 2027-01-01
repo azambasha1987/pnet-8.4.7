@@ -69,7 +69,7 @@ DOCKER_PATCH_SCRIPTS = (
 def log(msg, tag="INFO"):
     colors = {
         "INFO": "\033[94m[INFO]\033[0m",
-        "FIXED": "\033[92m[UPSTREAM RESOLVED]\033[0m",
+        "FIXED": "\033[92m[ALREADY PATCHED]\033[0m",
         "RESOLVED": "\033[92m[UPSTREAM RESOLVED]\033[0m",
         "APPLIED": "\033[93m[APPLIED FIX]\033[0m",
         "WARN": "\033[91m[WARN]\033[0m",
@@ -637,30 +637,6 @@ def reconcile_pnetlab_debs(dry_run=False, check_mode=False):
     return True
 
 
-def _is_apache_reverse_proxy():
-    """Return True if Apache is present AND actively proxying to 127.0.0.1:8024/8029."""
-    try:
-        r_act = subprocess.run(["systemctl", "is-active", "apache2"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5)
-        r_ena = subprocess.run(["systemctl", "is-enabled", "apache2"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5)
-        apache_present = (r_act.stdout.strip() == "active") or (r_ena.stdout.strip() in ("enabled", "enabled-runtime", "static"))
-    except Exception:
-        apache_present = False
-    if not apache_present:
-        return False
-
-    proxy_re = re.compile(r"(?m)^[ \t]*[^#\s].*(?:127\.0\.0\.1|localhost|\[::1\]):(?:8024|8029)\b")
-    for pat in ("/etc/apache2/sites-enabled/*.conf", "/etc/apache2/conf-enabled/*.conf"):
-        for cfg in glob.glob(pat):
-            try:
-                with open(cfg, "r", encoding="utf-8", errors="ignore") as f:
-                    if proxy_re.search(f.read()):
-                        return True
-            except Exception:
-                pass
-    log("apache2 is active/enabled without a PNetLab loopback ProxyPass (:8024/:8029); Pure Go pnetlab-webd.socket on :80/:443 may hit EADDRINUSE.", "WARN")
-    return False
-
-
 def _run_host_script(script_path, extra_args=None, dry_run=False, check_mode=False):
     cmd = [sys.executable, script_path]
     if extra_args:
@@ -708,26 +684,7 @@ def _reconcile_web_ingress(dry_run=False, check_mode=False):
     ok = True
     drifted = False
 
-    if _is_satellite_role():
-        try:
-            r_act = subprocess.run(["systemctl", "is-active", "apache2"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5)
-            r_ena = subprocess.run(["systemctl", "is-enabled", "apache2"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5)
-            sat_apache = (r_act.stdout.strip() == "active") or (r_ena.stdout.strip() in ("enabled", "enabled-runtime", "static"))
-        except Exception:
-            sat_apache = False
-        if sat_apache:
-            drifted = True
-            if check_mode:
-                log("Unused apache2 service is active/enabled on satellite role (--check failed).", "WARN")
-                ok = False
-            elif dry_run:
-                log("Would disable/stop unused apache2 on satellite role (Dry Run).", "APPLIED")
-            else:
-                subprocess.run(["systemctl", "disable", "--now", "apache2"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                log("Disabled unused apache2 on satellite role; switching pnetlab-webd to Pure Go health listener.", "APPLIED")
-
-    is_apache = _is_apache_reverse_proxy()
-    has_reverse_proxy = is_apache or _is_pnet_extd_reverse_proxy()
+    has_reverse_proxy = _is_pnet_extd_reverse_proxy()
 
     # 1. /etc/pnetlab/webd.conf trust_forwarded policy
     webd_conf = "/etc/pnetlab/webd.conf"
@@ -736,7 +693,7 @@ def _reconcile_web_ingress(dry_run=False, check_mode=False):
             webd_content = fp.read()
 
         if has_reverse_proxy:
-            proxy_name = "Apache" if is_apache else "pnet-extd"
+            proxy_name = "pnet-extd"
             m_no = re.search(r"(?m)^[ \t]*#?[ \t]*trust_forwarded[ \t]*=[ \t]*no\b", webd_content)
             if m_no:
                 drifted = True
@@ -785,84 +742,43 @@ def _reconcile_web_ingress(dry_run=False, check_mode=False):
         r_sock_act = subprocess.run(["systemctl", "is-active", "--quiet", "pnetlab-webd.socket"], timeout=5).returncode == 0
         r_sock_ena = subprocess.run(["systemctl", "is-enabled", "--quiet", "pnetlab-webd.socket"], timeout=5).returncode == 0
 
-        if is_apache:
-            desired_sock = (
-                "[Unit]\n"
-                "Description=PNetLab web daemon socket (internal loopback behind Apache)\n\n"
-                "[Socket]\n"
-                "ListenStream=127.0.0.1:8029\n"
-                "NoDelay=true\n"
-                "Service=pnetlab-webd.service\n\n"
-                "[Install]\n"
-                "WantedBy=sockets.target\n"
-            )
-            cur_sock = ""
+        stale_override = is_masked
+        extd_active = _is_pnet_extd_reverse_proxy()
+        extd_override = os.path.isfile("/etc/systemd/system/pnetlab-webd.socket.d/override.conf")
+        if extd_active or extd_override:
+            # eve-pnet's pnet-extd owns :443/:80 and forwards to 127.0.0.1:8024 while
+            # pnetlab-webd.socket uses drop-in override.conf (127.0.0.1:8443/8080); do not reclaim :443/:80.
+            pass
+        else:
             if os.path.isfile(socket_unit) and not is_masked:
                 with open(socket_unit, "r", encoding="utf-8", errors="replace") as fp:
-                    cur_sock = fp.read()
-            if is_masked or cur_sock != desired_sock or not r_sock_act or not r_sock_ena:
+                    if "127.0.0.1:8029" in fp.read():
+                        stale_override = True
+            if stale_override or not r_sock_act or not r_sock_ena:
                 drifted = True
                 if check_mode:
-                    log("Apache-fronted pnetlab-webd.socket is not configured on 127.0.0.1:8029 or not active (--check failed).", "WARN")
+                    log("Pure Go pnetlab-webd.socket is stale/masked or inactive (--check failed).", "WARN")
                     ok = False
                 elif dry_run:
-                    log("Would configure and enable pnetlab-webd.socket on 127.0.0.1:8029 (Dry Run).", "APPLIED")
+                    log("Would restore/enable Pure Go :443/:80 pnetlab-webd.socket (Dry Run).", "APPLIED")
                 else:
                     subprocess.run(["systemctl", "stop", "pnetlab-webd.service"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    subprocess.run(["systemctl", "unmask", "pnetlab-webd.socket"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    if os.path.islink(socket_unit):
-                        os.remove(socket_unit)
-                    os.makedirs("/etc/systemd/system", exist_ok=True)
-                    _atomic_write_text(socket_unit, desired_sock, 0o644)
+                    if os.path.lexists(socket_unit):
+                        if is_masked:
+                            subprocess.run(["systemctl", "unmask", "pnetlab-webd.socket"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        if os.path.lexists(socket_unit):
+                            os.remove(socket_unit)
                     subprocess.run(["systemctl", "daemon-reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     subprocess.run(["systemctl", "reset-failed", "pnetlab-webd.socket"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     r1 = subprocess.run(["systemctl", "enable", "pnetlab-webd.socket"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     r2 = subprocess.run(["systemctl", "restart", "pnetlab-webd.socket"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     r3 = subprocess.run(["systemctl", "start", "pnetlab-webd.service"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     if r1.returncode != 0 or r2.returncode != 0 or r3.returncode != 0:
-                        log("Failed to reload/restart Apache-mode pnetlab-webd.socket.", "WARN")
+                        log("Failed to restore/start Pure Go pnetlab-webd.socket.", "WARN")
                         ok = False
                     else:
-                        log("Configured loopback listener (127.0.0.1:8029) for Apache-fronted pnetlab-webd.socket.", "APPLIED")
+                        log("Activated native Pure Go :443/:80 pnetlab-webd.socket cleanly.", "APPLIED")
                     need_webd_restart = False
-        else:
-            stale_override = is_masked
-            extd_active = _is_pnet_extd_reverse_proxy()
-            extd_override = os.path.isfile("/etc/systemd/system/pnetlab-webd.socket.d/override.conf")
-            if extd_active or extd_override:
-                # eve-pnet's pnet-extd owns :443/:80 and forwards to 127.0.0.1:8024 while
-                # pnetlab-webd.socket uses drop-in override.conf (127.0.0.1:8443/8080); do not reclaim :443/:80.
-                pass
-            else:
-                if os.path.isfile(socket_unit) and not is_masked:
-                    with open(socket_unit, "r", encoding="utf-8", errors="replace") as fp:
-                        if "127.0.0.1:8029" in fp.read():
-                            stale_override = True
-                if stale_override or not r_sock_act or not r_sock_ena:
-                    drifted = True
-                    if check_mode:
-                        log("Pure Go pnetlab-webd.socket is stale/masked or inactive (--check failed).", "WARN")
-                        ok = False
-                    elif dry_run:
-                        log("Would restore/enable Pure Go :443/:80 pnetlab-webd.socket (Dry Run).", "APPLIED")
-                    else:
-                        subprocess.run(["systemctl", "stop", "pnetlab-webd.service"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                        if os.path.lexists(socket_unit):
-                            if is_masked:
-                                subprocess.run(["systemctl", "unmask", "pnetlab-webd.socket"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                            if os.path.lexists(socket_unit):
-                                os.remove(socket_unit)
-                        subprocess.run(["systemctl", "daemon-reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                        subprocess.run(["systemctl", "reset-failed", "pnetlab-webd.socket"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                        r1 = subprocess.run(["systemctl", "enable", "pnetlab-webd.socket"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                        r2 = subprocess.run(["systemctl", "restart", "pnetlab-webd.socket"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                        r3 = subprocess.run(["systemctl", "start", "pnetlab-webd.service"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                        if r1.returncode != 0 or r2.returncode != 0 or r3.returncode != 0:
-                            log("Failed to restore/start Pure Go pnetlab-webd.socket.", "WARN")
-                            ok = False
-                        else:
-                            log("Activated native Pure Go :443/:80 pnetlab-webd.socket cleanly.", "APPLIED")
-                        need_webd_restart = False
 
     if need_webd_restart and not dry_run and not check_mode:
         subprocess.run(["systemctl", "restart", "pnetlab-webd.service"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

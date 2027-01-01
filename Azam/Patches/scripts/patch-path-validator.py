@@ -16,7 +16,6 @@ import sys
 
 TARGET_BINARY = "/usr/sbin/pnetlab-webd"
 BACKUP_BINARY = "/usr/sbin/pnetlab-webd.backup-path-validator"
-LEGACY_BACKUP = "/usr/sbin/pnetlab-webd.backup-rule8"
 
 # Equal-length (old_hex, new_hex) replacements for 8.4.x pnetlab/go/internal/labname regexes.
 PATCHES = [
@@ -80,7 +79,7 @@ PATCHES = [
 def log(msg, tag="INFO"):
     colors = {
         "INFO": "\033[94m[INFO]\033[0m",
-        "FIXED": "\033[92m[UPSTREAM RESOLVED]\033[0m",
+        "FIXED": "\033[92m[ALREADY PATCHED]\033[0m",
         "APPLIED": "\033[93m[APPLIED FIX]\033[0m",
         "WARN": "\033[91m[WARN]\033[0m",
         "BACKUP": "\033[96m[BACKUP]\033[0m",
@@ -167,12 +166,8 @@ def apply_patch(binary_path=TARGET_BINARY, dry_run=False):
 
     backup_bin = _backup_path_for(binary_path)
     if not os.path.exists(backup_bin):
-        if os.path.abspath(binary_path) == TARGET_BINARY and os.path.exists(LEGACY_BACKUP):
-            shutil.copy2(LEGACY_BACKUP, backup_bin)
-            log(f"Adopted existing backup from {LEGACY_BACKUP} as {backup_bin}", "BACKUP")
-        else:
-            shutil.copy2(binary_path, backup_bin)
-            log(f"Created backup at {backup_bin}", "BACKUP")
+        shutil.copy2(binary_path, backup_bin)
+        log(f"Created backup at {backup_bin}", "BACKUP")
 
     applied_count = 0
     for patch in PATCHES:
@@ -229,16 +224,15 @@ def apply_patch(binary_path=TARGET_BINARY, dry_run=False):
 
 def rollback(binary_path=TARGET_BINARY):
     backup_bin = _backup_path_for(binary_path)
-    backup_file = backup_bin if os.path.exists(backup_bin) else (LEGACY_BACKUP if os.path.abspath(binary_path) == TARGET_BINARY else backup_bin)
-    if not os.path.exists(backup_file):
+    if not os.path.exists(backup_bin):
         log(f"No backup found at {backup_bin}", "WARN")
         return False
 
     tmp_path = f"{binary_path}.tmp_rollback.{os.getpid()}"
-    shutil.copy2(backup_file, tmp_path)
+    shutil.copy2(backup_bin, tmp_path)
     os.chmod(tmp_path, 0o755)
     os.replace(tmp_path, binary_path)
-    log(f"Restored original binary atomically from {backup_file}", "BACKUP")
+    log(f"Restored original binary atomically from {backup_bin}", "BACKUP")
     if os.path.abspath(binary_path) == TARGET_BINARY:
         restart_webd()
     return True

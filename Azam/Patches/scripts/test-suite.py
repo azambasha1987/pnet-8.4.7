@@ -399,7 +399,7 @@ def test_opt1_qemu_wrapper_transformation():
         if any("virtio-net-pci,netdev=net1" in ln for ln in res_vmxnet.stdout.splitlines()):
             return False, f"Wrapper matched vmxnet3 NIC as Juniper vMX opt-in: {res_vmxnet.stdout.splitlines()}"
 
-        # Regression test: x86 abstract `-device virtio-balloon` (e.g. 8.4.6 xrdvr.yml) -> virtio-balloon-pci
+        # Regression test: x86 abstract `-device virtio-balloon` (e.g. 8.4.7 xrdvr.yml) -> virtio-balloon-pci
         xrdvr_dir = os.path.join(tmpdir, "xrdvr_node")
         os.makedirs(xrdvr_dir, exist_ok=True)
         res_xrdvr = subprocess.run(
@@ -686,7 +686,7 @@ def test_opt3_ksm_static_zero_pages():
                 return False, "pnet-qemu-wrapper missing ksm-burst/trigger signal"
     burst_src = open(burst_py, "r", encoding="utf-8", errors="ignore").read()
     for needle, label in (
-        ("_proc_identity_text", "8.4.6+ cwd YAML/qcow2 identity detection"),
+        ("_proc_identity_text", "8.4.7+ cwd YAML/qcow2 identity detection"),
         ('"catc8k"', "catc8k heavy-appliance token"),
         ('"c8000v"', "c8000v heavy-appliance token"),
         ("ksm_zero_pages", "ksm_zero_pages convergence tracking"),
@@ -1055,7 +1055,7 @@ def test_opt15_ssh_pam_and_rrsync_wrapper():
 
 
 def test_opt16_lvm_nbd_isolation_and_role_hygiene():
-    """Test 16: Verify LVM excludes /dev/nbd*, no stuck guest VGs, and satellite apache2 disabled."""
+    """Test 16: Verify LVM excludes /dev/nbd* and no stuck guest VGs remain."""
     lvm_conf = "/etc/lvm/lvm.conf"
     if os.path.isfile(lvm_conf):
         with open(lvm_conf, "r", encoding="utf-8", errors="ignore") as f:
@@ -1070,13 +1070,7 @@ def test_opt16_lvm_nbd_isolation_and_role_hygiene():
     if ok_dm and "vg--db--vda" in dm_out:
         return False, "Stale guest device-mapper volumes (vg--db--vda) still active"
 
-    if _get_host_role() == "satellite":
-        _, act_ap = run_cmd(["systemctl", "is-active", "apache2"])
-        _, ena_ap = run_cmd(["systemctl", "is-enabled", "apache2"])
-        if act_ap == "active" or ena_ap == "enabled":
-            return False, f"Unused apache2 is still {act_ap}/{ena_ap} on satellite role"
-
-    return True, "LVM global_filter blocks /dev/nbd*, zero stale guest dm maps, role services clean"
+    return True, "LVM global_filter blocks /dev/nbd*, zero stale guest dm maps"
 
 
 def test_opt17_boot_coredump_apport_ovfstartup():
@@ -2404,8 +2398,8 @@ def test_opt33_protocol_inspector_universal_fixes():
     if not bundles or not any(("/* AZAM-PATCH:PI-NETID */" in open(b, "r", encoding="utf-8", errors="ignore").read()) or ('data-net' in open(b, "r", encoding="utf-8", errors="ignore").read()) for b in bundles):
         return False, "lab-shell.*.js missing /* AZAM-PATCH:PI-NETID */ (or native 8.4.7 data-net)"
     chunks = [p for p in _glob.glob("/opt/unetlab/html/themes/*/islands/js/chunk.*.js") if not p.endswith((".orig", ".tmp", ".bak")) and "/pnq-prototrace.php" in open(p, "r", encoding="utf-8", errors="ignore").read()]
-    if not chunks or not any(("/* AZAM-PATCH:PI-ECMP */" in open(c, "r", encoding="utf-8", errors="ignore").read()) or ('getAttribute("data-net")' in open(c, "r", encoding="utf-8", errors="ignore").read()) for c in chunks):
-        return False, "Protocol Inspector chunk.*.js missing /* AZAM-PATCH:PI-ECMP */ (or native 8.4.7 data-net)"
+    if not chunks or not any('getAttribute("data-net")' in open(c, "r", encoding="utf-8", errors="ignore").read() for c in chunks):
+        return False, "Protocol Inspector chunk.*.js missing native 8.4.7 data-net ECMP lookup"
     enh_js = "/opt/unetlab/html/themes/default/js/pnetlab-protocol-inspector-enhancements.js"
     idx_html = "/opt/unetlab/html/themes/default/index.html"
     if not os.path.isfile(enh_js) or "pnetlab-protocol-inspector-enhancements.js" not in open(idx_html, "r", encoding="utf-8", errors="ignore").read():
@@ -2434,8 +2428,8 @@ def test_opt34_topology_overlays_universal_fixes():
     bundles = [p for p in _glob.glob("/opt/unetlab/html/themes/*/islands/js/lab-shell.*.js") if not p.endswith((".orig", ".tmp", ".bak"))]
     if not bundles or not any("/* AZAM-PATCH:OV-TOP */" in open(b, "r", encoding="utf-8", errors="ignore").read() for b in bundles):
         return False, "lab-shell.*.js missing /* AZAM-PATCH:OV-TOP */"
-    if not any(("/* AZAM-PATCH:OV-FRESH */" in (raw_b := open(b, "r", encoding="utf-8", errors="ignore").read())) or ('fetch("/pnq-overlay.php?list=1"' in raw_b and 'hr.clear()' in raw_b) for b in bundles):
-        return False, "lab-shell.*.js missing /* AZAM-PATCH:OV-FRESH */ (or native 8.4.7 unconditional reload)"
+    if not any('fetch("/pnq-overlay.php?list=1"' in (raw_b := open(b, "r", encoding="utf-8", errors="ignore").read()) and 'hr.clear()' in raw_b for b in bundles):
+        return False, "lab-shell.*.js missing native 8.4.7 unconditional /pnq-overlay.php?list=1 reload"
     enh_js = "/opt/unetlab/html/themes/default/js/pnetlab-topology-overlays-enhancements.js"
     idx_html = "/opt/unetlab/html/themes/default/index.html"
     if not os.path.isfile(enh_js) or "pnetlab-topology-overlays-enhancements.js" not in open(idx_html, "r", encoding="utf-8", errors="ignore").read():
@@ -2533,7 +2527,7 @@ def test_opt37_native_panels_universal_fixes():
 
 
 def test_opt38_p0_p1_regressions():
-    """Test 37: Regression checks for 8.4.6 deep-analysis P0/P1 security, runtime, and parser fixes."""
+    """Test 37: Regression checks for 8.4.7 deep-analysis P0/P1 security, runtime, and parser fixes."""
     import json as _json
     issues = []
 
@@ -3170,7 +3164,7 @@ TESTS = [
     ("Optimization 34: Universal BGP Waterfall Fixes & IPv6/EOS/FRR/Confed", test_opt35_bgp_waterfall_universal_fixes),
     ("Optimization 35: Universal Rack View Fixes & Light/Multi-Vendor/Per-Lab", test_opt36_rack_view_universal_fixes),
     ("Optimization 36: Remaining Native Panels, Validation Dual-Stack/Jumbo & Captures", test_opt37_native_panels_universal_fixes),
-    ("Optimization 37: 8.4.6 Deep-Analysis P0/P1 Security & Parser Regressions", test_opt38_p0_p1_regressions),
+    ("Optimization 37: 8.4.7 Deep-Analysis P0/P1 Security & Parser Regressions", test_opt38_p0_p1_regressions),
     ("Optimization 38: SOP Lab Headings, Zero-SVG Allowlist & Edit Guard (Bug 45)", test_opt39_lab_headings_sop_and_zero_svg),
     ("Optimization 39: Lab Icon Integrity, Prefix Strip & Cloud Alias (Bug 46)", test_opt40_lab_icons_integrity),
     ("Optimization 40: Enriched Lab IP Card Hygiene & Legacy Report (Phase 5)", test_opt41_redesigned_lab_ip_cards_hygiene),

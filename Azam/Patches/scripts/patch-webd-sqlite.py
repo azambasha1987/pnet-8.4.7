@@ -28,7 +28,7 @@ BACKUP_BINARY = "/usr/sbin/pnetlab-webd.backup-sqlite"
 def log(msg, tag="INFO"):
     colors = {
         "INFO": "\033[94m[INFO]\033[0m",
-        "FIXED": "\033[92m[UPSTREAM RESOLVED]\033[0m",
+        "FIXED": "\033[92m[ALREADY PATCHED]\033[0m",
         "APPLIED": "\033[93m[APPLIED FIX]\033[0m",
         "WARN": "\033[91m[WARN]\033[0m",
         "BACKUP": "\033[96m[BACKUP]\033[0m",

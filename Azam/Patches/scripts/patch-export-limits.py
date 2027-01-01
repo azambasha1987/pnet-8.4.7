@@ -62,7 +62,7 @@ TARGET_FUNC_KEYWORDS = (
 def log(msg, tag="INFO"):
     colors = {
         "INFO": "\033[94m[INFO]\033[0m",
-        "FIXED": "\033[92m[UPSTREAM RESOLVED]\033[0m",
+        "FIXED": "\033[92m[ALREADY PATCHED]\033[0m",
         "APPLIED": "\033[93m[APPLIED FIX]\033[0m",
         "WARN": "\033[91m[WARN]\033[0m",
         "BACKUP": "\033[96m[BACKUP]\033[0m",
@@ -253,7 +253,7 @@ def discover_patch_sites(data):
             return "patchable", sites, f"Found {len(sites)} legacy export/import limit check(s) via ELF symbol table."
         return "clean", [], (
             "No legacy 10,000-item / 1 GiB archive cap in api/labs functions "
-            "(upstream resolved or already expanded)."
+            "(already expanded or absent)."
         )
 
     return "unknown", [], "Could not parse ELF .gopclntab or locate api/labs export limit functions."

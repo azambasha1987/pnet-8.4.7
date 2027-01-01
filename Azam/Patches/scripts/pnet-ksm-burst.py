@@ -139,7 +139,7 @@ def qemu_count():
 
 
 def _proc_identity_text(pid):
-    """Collect lowercase identity hints from cmdline, cwd YAML filenames, and qcow2 backing headers (8.4.6+ uses relative file=virtioa.qcow2)."""
+    """Collect lowercase identity hints from cmdline, cwd YAML filenames, and qcow2 backing headers (8.4.7+ uses relative file=virtioa.qcow2)."""
     parts = []
     try:
         with open(f"/proc/{pid}/cmdline", "rb") as f:

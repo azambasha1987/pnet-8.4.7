@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """
 PNET-GO Non-Destructive Stopped QEMU Overlay Compactor
-Safely re-sparsifies and compresses stopped PNETLab node overlays under
-/opt/unetlab/tmp/<lab_session>/<node_session>/*.qcow2 (8.4.x) and legacy
-/opt/unetlab/tmp/<pod>/<session>/<nid>/*.qcow2 WITHOUT wiping or resetting
+Safely re-sparsifies and compresses stopped PNETLab 8.4.7 node overlays under
+/opt/unetlab/tmp/<lab_session>/<node_session>/*.qcow2 WITHOUT wiping or resetting
 any mid-lab node configuration, databases, certificates, or saved state.
 """
 
@@ -111,23 +110,18 @@ def _qemu_info(path):
 
 
 def _overlay_candidates():
-    # Support both PNetLab 8.4.x 2-level (/tmp/<lab_session>/<node_session>/*.qcow2)
-    # and legacy 3-level (/tmp/<pod>/<uuid>/<nid>/*.qcow2) layouts.
+    # PNetLab 8.4.7 2-level layout: /opt/unetlab/tmp/<lab_session>/<node_session>/*.qcow2
     found = set()
-    for pat in (
-        os.path.join(TMP_ROOT, "*", "*", "*.qcow2"),
-        os.path.join(TMP_ROOT, "*", "*", "*", "*.qcow2"),
-    ):
-        for p in glob.glob(pat):
-            if os.path.isfile(p) and not os.path.islink(p) and ".compact.tmp." not in p:
-                found.add(p)
+    for p in glob.glob(os.path.join(TMP_ROOT, "*", "*", "*.qcow2")):
+        if os.path.isfile(p) and not os.path.islink(p) and ".compact.tmp." not in p:
+            found.add(p)
     return sorted(found)
 
 
 def compact_one(ovl_path, running_nids, ps_txt, min_bytes=128 * 1024 * 1024,
                 min_age_sec=0, template_filter=None, compress=True, dry_run=False, force=False, cache=None):
     parts = ovl_path.split(os.sep)
-    # .../tmp/<pod>/<lab_session>/<nid>/<file>.qcow2
+    # .../tmp/<lab_session>/<node_session>/<file>.qcow2
     nid = parts[-2] if len(parts) >= 2 else ""
 
     busy, why = _file_busy(ovl_path, nid, running_nids, ps_txt)

@@ -6,9 +6,9 @@ Universal Fixes (Any Theme, Any Layout, Dark & Light, Standalone or Clustered, F
   1. OV-BUG-01: Clear .pnq-ov-panel header & Close(x) button below top-right Undo/Notifications (top >= 58px)
   2. OV-BUG-02: Preserve parallel/ECMP links + physical a_if/b_if in spf_tree, annotate_ospf_rib, trace_bgp, trace_eigrp
   3. OV-BUG-03: Extend canon_if, parse_ospf_if_brief, and parse_route_table for EOS, FRR/Linux, Junos & IPv6
-  4. OV-BUG-04: Refresh /pnq-overlay.php?list=1 cleanly when re-opening Topology Overlays (Zi() fresh load)
-  5. OV-BUG-05: Deploy pnetlab-topology-overlays-enhancements.js (Light-theme contrast, Prefix/VLAN live filter +
+  4. Deploy pnetlab-topology-overlays-enhancements.js (Light-theme contrast, Prefix/VLAN live filter +
      protocol chips, Root refresh button, Paths/Costs summary drawer, Copy MD & Export JSON) with dynamic SHA-8 cache-busters.
+     (OV-BUG-04 fresh node reload on panel open is native in 8.4.7.)
 """
 
 import glob
@@ -24,7 +24,6 @@ ENH_OVERLAY = os.path.join(AZAM_DIR, "overlays", "pnetlab-topology-overlays-enha
 ACL_DECODE = os.path.join(AZAM_DIR, "overlays", "pnet_acldecode.py")
 
 JS_TOP_MARKER = "/* AZAM-PATCH:OV-TOP */"
-JS_FRESH_MARKER = "/* AZAM-PATCH:OV-FRESH */"
 CSS_MARKER = "/* AZAM-PATCH:OV-CSS */"
 TOPOMAP_MARKER = "# AZAM-PATCH:OV-IF"
 ROUTEOV_MARKER = "# AZAM-PATCH:OV-PY"
@@ -80,7 +79,7 @@ def _rp(root, abs_path):
 
 
 def patch_lab_shell(root="/", dry_run=False, check_mode=False):
-    """Adjust .pnq-ov-panel top clearance below top-right bars and ensure Zi() refreshes running node list."""
+    """Adjust .pnq-ov-panel top clearance below top-right bars (OV-BUG-04 fresh reload is native in 8.4.7)."""
     bundles = sorted(
         p for p in glob.glob(_rp(root, "/opt/unetlab/html/themes/*/islands/js/lab-shell.*.js"))
         if os.path.isfile(p) and not p.endswith((".orig", ".tmp", ".bak"))
@@ -91,9 +90,6 @@ def patch_lab_shell(root="/", dry_run=False, check_mode=False):
     top_re = re.compile(
         r"(\.pnq-ov-panel\.[A-Za-z0-9_-]+\s*\{\s*position:absolute;\s*top:)12px;(right:12px;\s*width:300px;\s*max-height:calc\(100%\s*-\s*)24px(\);)"
     )
-    zi_re = re.compile(
-        r"function\s+(?P<zi>[A-Za-z_$][\w$]*)\(\)\{(?P<set>[A-Za-z_$][\w$]*)\((?P<st>[A-Za-z_$][\w$]*),!(?P<get>[A-Za-z_$][\w$]*)\((?P=st)\)\),(?P=get)\((?P=st)\)\?(?P=get)\((?P<ka>[A-Za-z_$][\w$]*)\)\.length\|\|(?P<gi>[A-Za-z_$][\w$]*)\(\):"
-    )
 
     all_ok = True
     for bpath in bundles:
@@ -101,63 +97,32 @@ def patch_lab_shell(root="/", dry_run=False, check_mode=False):
         with open(bpath, "r", encoding="utf-8", errors="replace") as f:
             content = f.read()
 
-        has_top = JS_TOP_MARKER in content
-        has_fresh = JS_FRESH_MARKER in content
-        if has_top and has_fresh:
-            log(f"{fname}: Topology Overlays clearance & fresh-root patches present.", "FIXED")
+        if JS_TOP_MARKER in content:
+            log(f"{fname}: Topology Overlays clearance patch present.", "FIXED")
             continue
 
-        new_content = content
-        if not has_top:
-            m_top = top_re.search(new_content)
-            if not m_top:
-                log(f"{fname}: Could not locate .pnq-ov-panel top:12px rule (--check failed).", "WARN")
-                all_ok = False
-                continue
-            new_content = top_re.sub(
-                rf"{JS_TOP_MARKER}\g<1>58px;\g<2>70px\g<3>",
-                new_content,
-                count=1,
-            )
-
-        if not has_fresh:
-            m_zi = zi_re.search(new_content)
-            if not m_zi:
-                # 8.4.7resolute1 already fixed OV-BUG-04 upstream: toggling the panel calls Q0()
-                # unconditionally instead of caching with `n(ka).length||gi()`.
-                if re.search(
-                    r'function\s+[A-Za-z_$][\w$]*\(\)\{[A-Za-z_$][\w$]*\([A-Za-z_$][\w$]*,![A-Za-z_$][\w$]*\([A-Za-z_$][\w$]*\)\),[^;]*?fetch\("/pnq-overlay\.php\?list=1"',
-                    new_content,
-                ) or re.search(
-                    r'function\s+[A-Za-z_$][\w$]*\(\)\{[A-Za-z_$][\w$]*\(([A-Za-z_$][\w$]*),![A-Za-z_$][\w$]*\(\1\)\),([A-Za-z_$][\w$]*)\(\1\)\?[A-Za-z_$][\w$]*\(\):\(hr\.clear\(\)',
-                    new_content,
-                ):
-                    log(f"{fname}: OV-BUG-04 fresh node reload already resolved upstream in 8.4.7.", "FIXED")
-                else:
-                    log(f"{fname}: Could not locate Zi() cached-node guard (--check failed).", "WARN")
-                    all_ok = False
-                    continue
-            else:
-                new_content = zi_re.sub(
-                    lambda m: f"function {m.group('zi')}(){{{m.group('set')}({m.group('st')},!{m.group('get')}({m.group('st')})),{JS_FRESH_MARKER}{m.group('get')}({m.group('st')})?{m.group('gi')}():",
-                    new_content,
-                    count=1,
-                )
-
-        if new_content == content:
+        m_top = top_re.search(content)
+        if not m_top:
+            log(f"{fname}: Could not locate .pnq-ov-panel top:12px rule (--check failed).", "WARN")
+            all_ok = False
             continue
+        new_content = top_re.sub(
+            rf"{JS_TOP_MARKER}\g<1>58px;\g<2>70px\g<3>",
+            content,
+            count=1,
+        )
 
         if check_mode:
-            log(f"{fname}: Needs Topology Overlays bundle patches (--check failed).", "WARN")
+            log(f"{fname}: Needs Topology Overlays clearance patch (--check failed).", "WARN")
             all_ok = False
             continue
         if dry_run:
-            log(f"{fname}: Would patch Topology Overlays top clearance & fresh Gi() reload.", "INFO")
+            log(f"{fname}: Would patch Topology Overlays top clearance.", "INFO")
             continue
 
         _backup(bpath)
         _atomic_write_text(bpath, new_content)
-        log(f"{fname}: Patched Topology Overlays clearance & fresh root list.", "APPLIED")
+        log(f"{fname}: Patched Topology Overlays clearance.", "APPLIED")
 
     return all_ok
 
@@ -941,8 +906,6 @@ def rollback(root="/", dry_run=False):
                 nt,
                 count=1,
             )
-        if JS_FRESH_MARKER in nt:
-            nt = nt.replace(JS_FRESH_MARKER, "")
         if nt != txt and not dry_run:
             _atomic_write_text(bpath, nt, mode=(os.stat(bpath).st_mode & 0o777) or 0o644)
         if nt != txt:

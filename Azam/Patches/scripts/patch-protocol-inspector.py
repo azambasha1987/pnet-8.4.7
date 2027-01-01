@@ -4,7 +4,7 @@ Maintained in Azam/Patches/scripts/ (supports --dry-run, --check, --rollback, --
 
 Universal Fixes (Any Theme, Any Layout, Standalone or Clustered, Future .deb Releases):
   1. Fix toolbar clipping hiding Pause/Clear/Ghost/Close(x) on .pi-modal (PI-BUG-01)
-  2. Fix parallel/ECMP link collision via data-netid propagation & fresh ?list=1 lookup (PI-BUG-02/03)
+  2. Propagate data-netid onto link DOM elements and bust immutable chunk imports (ECMP lookup & ?list=1 refresh are native in 8.4.7)
   3. Upgrade pnetlab-prototracer.py with SOL_PACKET PACKET_AUXDATA kernel VLAN tag recovery (PI-BUG-04)
   4. Upgrade pnet_protodecode.py with QinQ (0x88A8) + dual-stack IPv6 (MP-BGP :179 & OSPFv3) (PI-BUG-04)
   5. Deploy pnetlab-protocol-inspector-enhancements.js (quickbar drag clamp, pagehide sendBeacon stop,
@@ -24,7 +24,6 @@ ENH_OVERLAY = os.path.join(AZAM_DIR, "overlays", "pnetlab-protocol-inspector-enh
 FLOWSTITCH_OVERLAY = os.path.join(AZAM_DIR, "overlays", "pnet_flowstitch.py")
 
 JS_NETID_MARKER = "/* AZAM-PATCH:PI-NETID */"
-CHUNK_ECMP_MARKER = "/* AZAM-PATCH:PI-ECMP */"
 CSS_MARKER = "/* AZAM-PATCH:PI-CSS */"
 TRACER_MARKER = "# AZAM-PATCH:PI-AUX"
 DECODE_MARKER = "# AZAM-PATCH:PI-V6QINQ"
@@ -159,81 +158,6 @@ def patch_lab_shell(root="/", dry_run=False, check_mode=False):
         st_mode = os.stat(bpath).st_mode & 0o777
         _atomic_write_text(bpath, new_txt, mode=st_mode or 0o644)
         log(f"{os.path.basename(bpath)}: Applied {', '.join(changed_reasons)}.", "APPLIED")
-    return all_ok
-
-
-def patch_pi_chunk(root="/", dry_run=False, check_mode=False):
-    """Fix ECMP link collision & stale ?list=1 cache inside themes/*/islands/js/chunk.*.js."""
-    chunks = sorted(
-        p for p in glob.glob(_rp(root, "/opt/unetlab/html/themes/*/islands/js/chunk.*.js"))
-        if os.path.isfile(p) and not p.endswith((".orig", ".tmp", ".bak"))
-    )
-    all_ok = True
-    fs_re = re.compile(
-        r"for\(const\s+(?P<g>[A-Za-z_$][\w$]*)\s+of\s+(?P<o>[A-Za-z_$][\w$]*)\s*&&\s*(?P=o)\.links\|\|\[\]\)"
-        r"(?P<k>[A-Za-z_$][\w$]*)\[(?P<jt>[A-Za-z_$][\w$]*)\((?P=g)\.a_node_id,(?P=g)\.b_node_id\)\]=(?P=g);"
-        r"(?P<n>[A-Za-z_$][\w$]*)\s*=\s*(?P=k)"
-    )
-    find_re = re.compile(
-        r"async function\s+(?P<d>[A-Za-z_$][\w$]*)\((?P<o>[A-Za-z_$][\w$]*),(?P<k>[A-Za-z_$][\w$]*)\)\{"
-        r"const\s+(?P<g>[A-Za-z_$][\w$]*)\s*=\s*(?P<jt>[A-Za-z_$][\w$]*)\((?P=o),(?P=k)\);"
-        r"return\s+(?P<n>[A-Za-z_$][\w$]*)\s*&&\s*(?P=n)\[(?P=g)\]\?\{"
-        r"link:(?P=n)\[(?P=g)\],protos:(?P<c>[A-Za-z_$][\w$]*)\}:\(await\s+(?P<i>[A-Za-z_$][\w$]*)\(\),\{link:(?P=n)&&(?P=n)\[(?P=g)\]\|{2}null,protos:(?P=c)\}\)\}"
-    )
-    xs_re = re.compile(
-        r"function\s+(?P<xs>[A-Za-z_$][\w$]*)\((?P<a>[A-Za-z_$][\w$]*)\)\{"
-        r"const\s+(?P<n>[A-Za-z_$][\w$]*)=parseInt\((?P=a)\.getAttribute\(\"data-src\"\),10\),"
-        r"(?P<c>[A-Za-z_$][\w$]*)=parseInt\((?P=a)\.getAttribute\(\"data-dst\"\),10\);"
-        r"isNaN\((?P=n)\)\|\|isNaN\((?P=c)\)\|\|(?P<cs>[A-Za-z_$][\w$]*)\.find\((?P=n),(?P=c)\)"
-    )
-
-    for cpath in chunks:
-        txt = open(cpath, "r", encoding="utf-8", errors="replace").read()
-        if "/pnq-prototrace.php" not in txt:
-            continue
-        if CHUNK_ECMP_MARKER in txt:
-            log(f"{os.path.basename(cpath)}: ECMP link matching & fresh list fix present.", "FIXED")
-            continue
-
-        m_fs = fs_re.search(txt)
-        m_find = find_re.search(txt)
-        m_xs = xs_re.search(txt)
-        if not (m_fs and m_find and m_xs):
-            # 8.4.7resolute1 already ships data-net ECMP lookup and unconditional fresh load in chunk.*.js.
-            if re.search(r'async function\s+[A-Za-z_$][\w$]*\([^)]*\)\{return await\s+[A-Za-z_$][\w$]*\(\),\{link:[A-Za-z_$][\w$]*\([^)]*\),protos:', txt) and 'getAttribute("data-net")' in txt:
-                log(f"{os.path.basename(cpath)}: ECMP link matching (data-net) & fresh ?list=1 already resolved upstream in 8.4.7.", "FIXED")
-                continue
-            log(f"{os.path.basename(cpath)}: Expected chunk functions not matched; skipping cleanly.", "WARN")
-            if check_mode:
-                all_ok = False
-            continue
-
-        if check_mode or dry_run:
-            log(f"{os.path.basename(cpath)}: Needs ECMP link & fresh ?list=1 fix ({'Check' if check_mode else 'Dry Run'}).", "WARN" if check_mode else "APPLIED")
-            if check_mode:
-                all_ok = False
-            continue
-
-        new_txt = txt
-        new_txt = fs_re.sub(
-            rf'{CHUNK_ECMP_MARKER}for(const \g<g> of \g<o>&&\g<o>.links||[])\g<k>[\g<jt>(\g<g>.a_node_id,\g<g>.b_node_id)]=\g<g>,\g<g>.network_id!=null&&(\g<k>["net:"+\g<g>.network_id]=\g<g>);\g<n>=\g<k>',
-            new_txt,
-            count=1,
-        )
-        new_txt = find_re.sub(
-            r'async function \g<d>(\g<o>,\g<k>,_nid){const \g<g>=\g<jt>(\g<o>,\g<k>);await \g<i>();if(_nid!=null&&_nid!==""&&\g<n>&&\g<n>["net:"+_nid])return{link:\g<n>["net:"+_nid],protos:\g<c>};return{link:\g<n>&&\g<n>[\g<g>]||null,protos:\g<c>}}',
-            new_txt,
-            count=1,
-        )
-        new_txt = xs_re.sub(
-            r'function \g<xs>(\g<a>){const \g<n>=parseInt(\g<a>.getAttribute("data-src"),10),\g<c>=parseInt(\g<a>.getAttribute("data-dst"),10),_nid=\g<a>.getAttribute("data-netid");isNaN(\g<n>)||isNaN(\g<c>)||\g<cs>.find(\g<n>,\g<c>,_nid)',
-            new_txt,
-            count=1,
-        )
-        _backup(cpath)
-        st_mode = os.stat(cpath).st_mode & 0o777
-        _atomic_write_text(cpath, new_txt, mode=st_mode or 0o644)
-        log(f"{os.path.basename(cpath)}: Applied Protocol Inspector ECMP + cache refresh fix.", "APPLIED")
     return all_ok
 
 
@@ -784,21 +708,12 @@ def rollback(root="/", dry_run=False):
             if nt != txt:
                 restored += 1
     patterns = [
-        _rp(root, "/opt/unetlab/html/themes/*/islands/js/chunk.*.js.orig"),
         _rp(root, "/opt/unetlab/scripts/pnetlab-prototracer.py.orig"),
         _rp(root, "/opt/unetlab/scripts/pnet_protodecode.py.orig"),
     ]
-    restored = 0
     for pat in patterns:
         for bak in sorted(glob.glob(pat)):
             tgt = bak[:-5]
-            # Never clobber Rack View's chunk.*.js.orig during Protocol Inspector rollback
-            if "chunk." in os.path.basename(bak) and os.path.isfile(tgt):
-                try:
-                    if CHUNK_ECMP_MARKER not in open(tgt, "r", encoding="utf-8", errors="ignore").read():
-                        continue
-                except OSError:
-                    continue
             if dry_run:
                 log(f"[DRY-RUN] Would restore {bak} -> {tgt}", "INFO")
                 restored += 1
@@ -854,14 +769,13 @@ def main():
     if rollback_mode:
         sys.exit(0 if rollback(root=root, dry_run=dry_run) else 1)
 
-    ok2 = patch_pi_chunk(root=root, dry_run=dry_run, check_mode=check_mode)
     ok1 = patch_lab_shell(root=root, dry_run=dry_run, check_mode=check_mode)
     ok3 = patch_pi_css(root=root, dry_run=dry_run, check_mode=check_mode)
     ok4 = deploy_enhancements_js_and_index(root=root, dry_run=dry_run, check_mode=check_mode)
     ok5 = patch_prototracer_and_decode(root=root, dry_run=dry_run, check_mode=check_mode)
     ok6 = deploy_flowstitch(root=root, dry_run=dry_run, check_mode=check_mode)
 
-    sys.exit(0 if (ok1 and ok2 and ok3 and ok4 and ok5 and ok6) else 1)
+    sys.exit(0 if (ok1 and ok3 and ok4 and ok5 and ok6) else 1)
 
 
 if __name__ == "__main__":
