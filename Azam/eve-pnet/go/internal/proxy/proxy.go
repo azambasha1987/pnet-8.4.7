@@ -35,7 +35,7 @@ var (
 	validStudioSkins = map[string]bool{
 		"obsidian-linear": true,
 		"cobalt-synth":    true,
-		"titanium-oled":   true,
+		"oled-steel":      true,
 		"violet-cyber":    true,
 		"crimson-ops":     true,
 		"amber-forge":     true,

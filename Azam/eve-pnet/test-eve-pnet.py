@@ -193,7 +193,7 @@ def test_dry_rich_text_guard():
 
 
 def test_dry_v2_assets():
-    """D4: Verify v2.1.4-8.4.6 assets, fixtures, SDK packages, CI templates, and zero CDN refs."""
+    """D4: Verify v2.1.4-8.4.7 assets, fixtures, SDK packages, CI templates, and zero CDN refs."""
     for rel in (
         "overlays/gitleaks-pnetlab.toml",
         "overlays/c9800-eem-trustpoint.cfg",
@@ -221,9 +221,9 @@ def test_dry_v2_assets():
     docs_html = open(os.path.join(SCRIPT_DIR, "ui/docs/index.html"), encoding="utf-8").read()
     assert "http://" not in docs_html and "https://" not in docs_html, "ui/docs/index.html must be 100% zero-CDN offline"
     manifest = json.load(open(os.path.join(SCRIPT_DIR, "eve-pnet-manifest.json"), encoding="utf-8"))
-    assert manifest.get("version") == "2.1.4-8.4.6", f"Expected manifest 2.1.4-8.4.6, got {manifest.get('version')}"
+    assert manifest.get("version") == "2.1.4-8.4.7", f"Expected manifest 2.1.4-8.4.7, got {manifest.get('version')}"
     assert "bin/pnetctl" in manifest["sha256"] and "bin/pnet-airmesh" in manifest["sha256"], "Manifest missing v2 binaries"
-    print("[PASS] D4: v2.1.4-8.4.6 API/SDK/Wireless/PAT/CI assets and offline manifest verified.")
+    print("[PASS] D4: v2.1.4-8.4.7 API/SDK/Wireless/PAT/CI assets and offline manifest verified.")
 
 
 def test_live_host():

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """install-azam-skins.py — Standalone Installer, Verifier & Rollback Tool for Azam/Customization.
 
-Deploys the 8 Eye-Friendly Dark Studio Skins (Option B: Animated Login Halo + Static High-Speed Workspace)
+Deploys the 7 Distinct Dark Studio Skins (Option B: Animated Login Halo + Static High-Speed Workspace)
 without altering stock PNetLab themes or requiring any extra background services.
 
 Usage:
@@ -45,7 +45,7 @@ VALID_SKINS = (
     "",
     "obsidian-linear",
     "cobalt-synth",
-    "titanium-oled",
+    "oled-steel",
     "violet-cyber",
     "crimson-ops",
     "amber-forge",
@@ -401,7 +401,7 @@ def rollback(root="/", dry_run=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Azam/Customization 8 Dark Studio Skins & Default Theme Polish Installer")
+    parser = argparse.ArgumentParser(description="Azam/Customization 7 Dark Studio Skins & Default Theme Polish Installer")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--apply", action="store_true", help="Install/update overlays and HTML hooks")
     group.add_argument("--check", action="store_true", help="Verify installation without modifying files")

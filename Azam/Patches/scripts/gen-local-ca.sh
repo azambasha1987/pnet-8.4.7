@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opt-in AzamLabs Local Root CA + 825-day SAN leaf cert generator for PNetLab 8.4.6 Master/Satellites.
+# Opt-in AzamLabs Local Root CA + 825-day SAN leaf cert generator for PNetLab 8.4.7 Master/Satellites.
 # Usage:
 #   gen-local-ca.sh --host-ip 192.168.1.23 --name master [--extra-dns pnetlab.local] [--ca-dir /root/azamlabs-ca] [--install]
 set -euo pipefail

@@ -26,8 +26,8 @@
       description: 'Unmistakable deep sapphire-blue NOC console with electric cobalt buttons and warm amber highlights.'
     },
     {
-      id: 'titanium-oled',
-      label: 'Titanium OLED',
+      id: 'oled-steel',
+      label: 'OLED Steel',
       bgDeep: '#000000',
       chips: ['#000000', '#14161a', '#f3f4f6', '#9ca3af', '#10b981'],
       description: 'True #000000 OLED monochrome black with brushed steel controls and emerald health.'
@@ -339,9 +339,10 @@
       });
     }
 
-    // Password eye toggle button
+    // Password eye toggle button (skip when 8.4.7 ships native #password-toggle / .pw-wrap)
     var pass = document.getElementById('password');
-    if (pass && pass.parentElement && !pass.parentElement.classList.contains('azam-pw-wrap')) {
+    var hasNativePwToggle = !!(document.getElementById('password-toggle') || (pass && pass.closest && pass.closest('.pw-wrap')));
+    if (pass && !hasNativePwToggle && pass.parentElement && !pass.parentElement.classList.contains('azam-pw-wrap')) {
       var pwWrap = document.createElement('div');
       pwWrap.className = 'azam-pw-wrap';
       pass.parentElement.insertBefore(pwWrap, pass);

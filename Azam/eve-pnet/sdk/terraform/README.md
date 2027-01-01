@@ -1,6 +1,6 @@
 # terraform-provider-pnetlab (Terraform & OpenTofu)
 
-Full HashiCorp `terraform-plugin-framework` provider for PNetLab `2.1.4-8.4.6`, backed by `/api/v2/*`.
+Full HashiCorp `terraform-plugin-framework` provider for PNetLab `2.1.4-8.4.7`, backed by `/api/v2/*`.
 Supports 8 resources (`pnetlab_lab`, `pnetlab_link_condition`, `pnetlab_staging`,
 `pnetlab_wireless_model`, `pnetlab_wireless_obstacle`, `pnetlab_truth_poller`, `pnetlab_token`, `pnetlab_webhook`)
 and 5 data sources (`pnetlab_lab_size`, `pnetlab_layer3_addresses`, `pnetlab_testbed`,

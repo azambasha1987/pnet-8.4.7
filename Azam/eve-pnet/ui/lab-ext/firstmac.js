@@ -1,4 +1,4 @@
-// GAP-04: Multi-NIC MAC Address Pinning & Vendor OUI Presets (complements 8.4.6 native eth0 First MAC) + Satellite Sync
+// GAP-04: Multi-NIC MAC Address Pinning & Vendor OUI Presets (complements 8.4.7 native eth0 First MAC) + Satellite Sync
 import { apiJSON, createModal } from '/ext/loader.js?v=evepnet201';
 
 export async function openFirstMACModal() {

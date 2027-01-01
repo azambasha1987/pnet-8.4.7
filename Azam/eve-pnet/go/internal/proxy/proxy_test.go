@@ -65,7 +65,7 @@ func TestInjectStudioSkinMeta(t *testing.T) {
 	}
 	// All 7 distinct Studio skins must be accepted and injected cleanly
 	for _, id := range []string{
-		"obsidian-linear", "cobalt-synth", "titanium-oled",
+		"obsidian-linear", "cobalt-synth", "oled-steel",
 		"violet-cyber", "crimson-ops", "amber-forge", "acid-matrix",
 	} {
 		if !ValidStudioSkin(id) {
@@ -76,8 +76,8 @@ func TestInjectStudioSkinMeta(t *testing.T) {
 			t.Fatalf("expected meta content=%q, got %s", id, string(inj))
 		}
 	}
-	// Reject invalid skin values cleanly (including retired emerald-matrix)
-	for _, bad := range []string{`<script>alert(1)</script>`, "emerald-matrix", "light"} {
+	// Reject invalid skin values cleanly (including retired emerald-matrix and upstream built-in titanium-oled)
+	for _, bad := range []string{`<script>alert(1)</script>`, "emerald-matrix", "titanium-oled", "light"} {
 		if ValidStudioSkin(bad) {
 			t.Fatalf("expected invalid skin %q rejected", bad)
 		}

@@ -670,7 +670,7 @@ def main():
     ap.add_argument("--quiesce-ingress", action="store_true")
     ap.add_argument("--reconcile", action="store_true")
     ap.add_argument("--satellite", action="store_true")
-    ap.add_argument("--enable-airmesh-shim", action="store_true", help="Swap /opt/unetlab/scripts/airhandler.py to airhandler-shim.py on live hosts (requires --shadow-check pass)")
+    ap.add_argument("--enable-airmesh-shim", action="store_true", help="Swap /opt/unetlab/scripts/airhandler.py to airhandler-shim.py (NOT recommended on 8.4.7: bypasses native walls, per-node TX power & AIRHANDLER_CPU pinning)")
     ap.add_argument("--skip-manifest", action="store_true")
     ap.add_argument("--root", default="/", help="Target root path (default '/', use sandbox path for dry tests)")
     args = ap.parse_args()

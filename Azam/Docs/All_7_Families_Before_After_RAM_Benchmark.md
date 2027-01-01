@@ -1,5 +1,7 @@
 # All 7 Appliance Families — Live Before/After RAM & CPU Benchmark (`Satellite 1` & `R9-Master`)
 
+> **Historical Baseline Note (`8.4.7` Port):** Measurements below were captured on `8.4.6resolute1` and are preserved verbatim; re-benchmarking on a live `8.4.7resolute1` VM is pending after deployment.
+
 **Date:** 2026-12-28
 **Base Release:** `v1.4.1-8.4.6` (`main @ 7280a6d`) — pending commit of these optimizations
 **Test Host:** `Satellite 1` (`192.168.1.18`, `12` live vCPUs `1×12`, `62,282.5 MiB` / `60.8 GiB` VM RAM, `30.4 GiB` zstd ZRAM, `kernel 7.0.0-56-generic`, `R7 4800H` `63.4 GB` physical host)

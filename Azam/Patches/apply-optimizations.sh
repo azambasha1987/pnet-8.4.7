@@ -133,7 +133,7 @@ elif [ -f /etc/pnetlab-satellite/satd.conf ] || { [ -f /etc/pnetlab-role ] && gr
     HOST_ROLE="satellite"
 fi
 
-echo "=== Applying PNETLab 8.4.6 OS & Hypervisor Optimizations (role=${HOST_ROLE}) ==="
+echo "=== Applying PNETLab 8.4.7 OS & Hypervisor Optimizations (role=${HOST_ROLE}) ==="
 
 # ----------------------------------------------------------------------------
 # [1/10] pnet-host-tuning RAM Threshold & tmpfs Tuning

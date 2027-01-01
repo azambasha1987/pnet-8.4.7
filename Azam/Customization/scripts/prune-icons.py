@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""prune-icons.py — Idempotent, Reference-Gated, Upgrade-Safe Icon Pruner for PNetLab 8.4.6.
+"""prune-icons.py — Idempotent, Reference-Gated, Upgrade-Safe Icon Pruner for PNetLab 8.4.7.
 
 Removes only exact filenames listed in Azam/Customization/data/pruned-icons.txt
 from /opt/unetlab/html/images/icons/, while refusing to delete any icon that is
@@ -258,7 +258,7 @@ def run_prune(root="/", list_path=DEFAULT_LIST, icon_dir=None, backup_dir=BACKUP
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Reference-gated, upgrade-safe PNetLab 8.4.6 icon pruner")
+    ap = argparse.ArgumentParser(description="Reference-gated, upgrade-safe PNetLab 8.4.7 icon pruner")
     grp_m = ap.add_mutually_exclusive_group()
     grp_m.add_argument("--apply", action="store_true")
     grp_m.add_argument("--check", action="store_true")

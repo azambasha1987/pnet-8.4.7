@@ -1,5 +1,7 @@
 # SD-WAN Optimization: Before vs. After RAM & CPU Benchmark (`8.4.6resolute1`)
 
+> **Historical Baseline Note (`8.4.7` Port):** Measurements below were captured on `8.4.6resolute1` and are preserved verbatim; re-benchmarking on a live `8.4.7resolute1` VM is pending after deployment.
+
 **Lab:** `SDWAN - Security & Automation.unl` (`/opt/unetlab/labs/0 - Interview/1a. SDWAN - EI & Sec/SDWAN - Security & Automation.unl`, `29` nodes total: `12` QEMU, `16` IOL, `1` Docker `NETOPS-CTRL`)  
 **Host Measured:** `Satellite 1` (`192.168.1.18`, `role = satellite`, `8` vCPUs, `62,282.5 MiB` / `60.8 GiB` VM RAM, `39,333.2 MiB` swap incl. `30.4 GiB` zstd ZRAM, `kernel 7.0.0-56-generic`)  
 **Physical Hypervisor (`R7`):** `AMD Ryzen 7 4800H` (`8C / 16T`, `2.90 GHz`), `63.4 GB` DDR4 (`NVMe` `Disk 1 (C:)`)  

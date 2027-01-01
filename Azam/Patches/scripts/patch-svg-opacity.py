@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch PNetLab 8.4.6 lab-shell.*.js so SVG shapes preserve fill-opacity,
+"""Patch PNetLab 8.4.7 lab-shell.*.js so SVG shapes preserve fill-opacity,
 stroke-opacity, opacity, and rect rx/ry across parse -> render -> serialize.
 
 Usage:

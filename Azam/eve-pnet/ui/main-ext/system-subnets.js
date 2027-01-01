@@ -1,5 +1,5 @@
 // GAP-06: nat0 Subnet Customization + Route Collision Scanner + 60s Confirm
-// (PNETLab 8.4.6 natively manages docker_net / wg_net in System Settings.)
+// (PNETLab 8.4.7 natively manages docker_net / wg_net in System Settings.)
 import { apiJSON, createModal } from '/ext/loader.js?v=evepnet201';
 
 let mountedBtn = false;
@@ -23,12 +23,12 @@ export function mountSystemSubnets() {
 }
 
 async function openSubnetsModal() {
-  const { body } = createModal('nat0 Cloud Subnet & Route Collision Scanner (8.4.6)');
+  const { body } = createModal('nat0 Cloud Subnet & Route Collision Scanner (8.4.7)');
   const card = document.createElement('div');
   card.className = 'ep-card';
   card.innerHTML = `
     <div style="font-size:11px;opacity:0.85;margin-bottom:8px">
-      Note: PNETLab 8.4.6 natively manages <code>docker_net</code> and <code>wg_net</code> in System Settings.
+      Note: PNETLab 8.4.7 natively manages <code>docker_net</code> and <code>wg_net</code> in System Settings.
       Use this tool for <code>nat0</code> customization and cross-interface route collision checks.
     </div>
     <div class="ep-grid ep-grid-2">

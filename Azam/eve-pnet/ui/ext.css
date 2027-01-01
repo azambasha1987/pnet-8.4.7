@@ -144,7 +144,7 @@ html[data-azam-skin][data-ep-theme="solarized-light"]:not(.azam-off) .ep-modal .
   border-color: var(--ep-primary-border) !important;
 }
 
-/* Extended PNetLab 8.4.6 Appliance Profiles (all 8 default themes synced) */
+/* Extended PNetLab 8.4.7 Appliance Profiles (all 11 built-in themes synced) */
 html[data-ep-theme="light"][data-ep-profile="light"] {
   --ep-primary-bg: #236b70;
   --ep-primary-hover: #1c575b;
@@ -254,6 +254,63 @@ html[data-ep-theme="light"][data-ep-profile="high-contrast-light"] {
   --ep-primary-text: #ffffff;
   --ep-hud-if-bg: rgba(15, 74, 133, 0.12);
   --ep-hud-if-fg: #0f4a85;
+}
+html[data-ep-theme="light"][data-ep-profile="harbor-blue"] {
+  --ep-surface: #ffffff;
+  --ep-surface-nested: #e8f0fb;
+  --ep-input-bg: #ffffff;
+  --ep-border: #cbd8e8;
+  --ep-border-accent: #245bc5;
+  --ep-text: #14233a;
+  --ep-btn-bg: #e8f0fb;
+  --ep-btn-hover: #dfe9f8;
+  --ep-btn-border: #cbd8e8;
+  --ep-primary-bg: #245bc5;
+  --ep-primary-hover: #19479f;
+  --ep-primary-border: #245bc5;
+  --ep-primary-text: #ffffff;
+  --ep-hud-if-bg: rgba(36, 91, 197, 0.14);
+  --ep-hud-if-fg: #19479f;
+}
+html[data-ep-theme="dark"][data-ep-profile="mocha-dune"] {
+  --ep-surface: #1a1514;
+  --ep-surface-nested: #251d1b;
+  --ep-input-bg: #2c2320;
+  --ep-border: #8a7462;
+  --ep-border-accent: #e2a376;
+  --ep-text: #f1e6da;
+  --ep-btn-bg: #251d1b;
+  --ep-btn-hover: #332a26;
+  --ep-btn-border: #8a7462;
+  --ep-primary-bg: #e2a376;
+  --ep-primary-hover: #efc3a2;
+  --ep-primary-border: #e2a376;
+  --ep-primary-text: #19100c;
+  --ep-stage-bg: #0f0c0c;
+  --ep-cell-bg: #1a1514;
+  --ep-head-bg: #251d1b;
+  --ep-hud-if-bg: rgba(226, 163, 118, 0.20);
+  --ep-hud-if-fg: #efc3a2;
+}
+html[data-ep-theme="dark"][data-ep-profile="titanium-oled"] {
+  --ep-surface: #101013;
+  --ep-surface-nested: #19191d;
+  --ep-input-bg: #060608;
+  --ep-border: #74747e;
+  --ep-border-accent: #38bdf8;
+  --ep-text: #f4f4f5;
+  --ep-btn-bg: #19191d;
+  --ep-btn-hover: #27272d;
+  --ep-btn-border: #74747e;
+  --ep-primary-bg: #38bdf8;
+  --ep-primary-hover: #7dd3fc;
+  --ep-primary-border: #38bdf8;
+  --ep-primary-text: #060608;
+  --ep-stage-bg: #060608;
+  --ep-cell-bg: #101013;
+  --ep-head-bg: #19191d;
+  --ep-hud-if-bg: rgba(56, 189, 248, 0.20);
+  --ep-hud-if-fg: #7dd3fc;
 }
 
 .ep-pillbar {

@@ -1,7 +1,7 @@
 {
   "version": "2.1.0",
   "engine": "Azam/Patches",
-  "target_release": "8.4.6resolute1",
+  "target_release": "8.4.7resolute1",
   "patches": [
     {
       "id": "INSTALLER_LOG_NAME",
@@ -22,8 +22,16 @@
     {
       "id": "INSTALLER_VERIFY_BUNDLE_EXCLUDE",
       "target_glob": "install-pnetlab-*-resolute.sh",
-      "description": "Exclude repo metadata and Azam/ from 8.4.6 verify_bundle() file check",
+      "description": "Exclude repo metadata and Azam/ from 8.4.7 verify_bundle() file check",
       "action": "installer_verify_bundle_exclude"
+    },
+    {
+      "id": "INSTALLER_NAT0_POSTUP",
+      "target_glob": "install-pnetlab-*-resolute.sh",
+      "description": "Fix upstream 8.4.7 typo 'postup' -> 'post-up' on nat0 interface so deterministic MAC 00:aa:aa:aa:aa:aa is applied",
+      "already_fixed_regex": "post-up ip link set nat0 address 00:aa:aa:aa:aa:aa",
+      "find_regex": "postup ip link set nat0 address 00:aa:aa:aa:aa:aa",
+      "replace_with": "post-up ip link set nat0 address 00:aa:aa:aa:aa:aa"
     },
     {
       "id": "PRESERVE_STATIC_IP",

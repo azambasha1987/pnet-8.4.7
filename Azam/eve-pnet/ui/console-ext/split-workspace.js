@@ -383,7 +383,15 @@ export function applySplitLayout(mode, panesHost, opts = {}) {
   if (mode === 'single') {
     if (grid) {
       grid.querySelectorAll('.ctab-pane').forEach((p) => {
-        if (p.dataset.epCapture) p.style.display = 'none';
+        if (p.dataset.epCapture) {
+          // Match PNetLab 8.4.7 captures-init.js: visibility:hidden keeps iframe non-zero sized so viewers stay alive.
+          p.style.display = 'block';
+          p.style.position = 'absolute';
+          p.style.inset = '0';
+          p.style.visibility = 'hidden';
+          p.style.pointerEvents = 'none';
+          p.style.zIndex = '-1';
+        }
         panesHost.appendChild(p);
       });
       grid.remove();
@@ -661,6 +669,11 @@ function dockCaptureFrame(panesHost) {
   let wrap = existingCap;
   if (wrap) {
     wrap.style.display = 'block';
+    wrap.style.position = '';
+    wrap.style.inset = '';
+    wrap.style.visibility = '';
+    wrap.style.pointerEvents = '';
+    wrap.style.zIndex = '';
   } else {
     wrap = document.createElement('div');
     wrap.className = 'ctab-pane';

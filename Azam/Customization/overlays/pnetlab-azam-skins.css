@@ -165,7 +165,7 @@
   --azam-halo-grad: conic-gradient(from 0deg, #60a5fa 0deg, #2563eb 95deg, rgba(96, 165, 250, 0.14) 185deg, #f59e0b 265deg, rgba(96, 165, 250, 0.12) 330deg, #60a5fa 360deg);
 }
 
-:root[data-azam-skin="titanium-oled"][data-azam-skin="titanium-oled"] {
+:root[data-azam-skin="oled-steel"][data-azam-skin="oled-steel"] {
   color-scheme: dark;
   --azam-accent: #e5e7eb;
   --azam-accent-2: #10b981;
@@ -229,7 +229,7 @@
   background: radial-gradient(circle at 26% 24%, #60a5fa 0%, #1d4ed8 46%, #061533 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 2px rgba(96, 165, 250, 0.60);
 }
-.theme-option[data-azam-skin-option="titanium-oled"] .theme-swatch {
+.theme-option[data-azam-skin-option="oled-steel"] .theme-swatch {
   background: radial-gradient(circle at 26% 24%, #f4f4f5 0%, #52525b 48%, #000000 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 0 0 2px rgba(212, 212, 216, 0.50);
 }
@@ -338,6 +338,28 @@ html[data-azam-skin] .topbar {
   background: linear-gradient(90deg, var(--azam-bg-1) 0%, var(--azam-bg-2) 55%, var(--azam-bg-1) 100%);
   border-bottom: 1px solid var(--azam-border-strong);
   box-shadow: 0 1px 0 rgba(var(--azam-accent-rgb), 0.14);
+}
+
+/* PNetLab 8.4.7 navlayout.js (Default / Classic / Hybrid top menus) */
+html[data-azam-skin] :is(.topnav, .topnav-menu, .subnav, .subnav-group, .topbar-layout) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-azam-skin] .topnav-menu,
+html[data-azam-skin] .subnav {
+  background: var(--azam-surface);
+  border-color: var(--azam-border);
+}
+html[data-azam-skin] .topnav-button.active {
+  border-bottom-color: var(--azam-accent);
+}
+html[data-azam-skin] .subnav .nav-item.active {
+  box-shadow: inset 0 -2px 0 var(--azam-accent);
+}
+html[data-azam-skin] .topbar-layout {
+  background: var(--azam-surface-2);
+  color: var(--azam-text);
+  border: 1px solid var(--azam-border);
 }
 
 html[data-azam-skin] .sidebar {
@@ -545,7 +567,7 @@ html[data-azam-skin="amber-forge"] body.azam-login-active { --lg-card: rgba(24, 
 html[data-azam-skin="violet-cyber"] body.azam-login-active { --lg-card: rgba(17, 13, 36, 0.94); }
 html[data-azam-skin="acid-matrix"] body.azam-login-active { --lg-card: rgba(16, 26, 10, 0.94); }
 html[data-azam-skin="cobalt-synth"] body.azam-login-active { --lg-card: rgba(13, 36, 82, 0.95); }
-html[data-azam-skin="titanium-oled"] body.azam-login-active { --lg-card: rgba(12, 13, 16, 0.96); }
+html[data-azam-skin="oled-steel"] body.azam-login-active { --lg-card: rgba(12, 13, 16, 0.96); }
 
 .azam-login-mesh {
   position: fixed;
@@ -663,7 +685,19 @@ html[data-azam-skin] body.azam-login-active .field input {
   border-radius: 8px;
 }
 
-/* Password field + crisp eye toggle */
+/* Password field + crisp eye toggle (supports both native 8.4.7 .pw-wrap/.pw-toggle and legacy .azam-pw-wrap) */
+html[data-azam-skin] body.azam-login-active .pw-toggle {
+  color: var(--azam-text-dim);
+}
+html[data-azam-skin] body.azam-login-active .pw-toggle:hover {
+  color: var(--azam-text);
+  background: rgba(var(--azam-accent-rgb), 0.14);
+}
+html[data-azam-skin] body.azam-login-active .pw-toggle:focus-visible {
+  outline: 2px solid var(--azam-accent);
+  outline-offset: -3px;
+}
+
 .azam-pw-wrap {
   position: relative;
   display: flex;

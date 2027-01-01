@@ -13,7 +13,7 @@ echo "[*] Running Go unit tests (Stage 1 D0)..."
 (cd "$GO_DIR" && go vet ./... && go test -v ./...)
 
 echo "[*] Cross-compiling static Linux amd64 binaries (CGO_ENABLED=0)..."
-VERSION="2.1.4-8.4.6"
+VERSION="2.1.4-8.4.7"
 for cmd in pnet-extd pnet-extctl dc pnetctl pnet-airmesh; do
     (cd "$GO_DIR" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
         go build -trimpath -ldflags="-s -w -X main.buildVersion=${VERSION}" -o "$BIN_DIR/$cmd" "./cmd/$cmd")

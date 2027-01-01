@@ -5,7 +5,7 @@ Tests:
   --dry                         Tests install-azam-skins.py (--apply, --check, --rollback, surgical HTML preservation) in a temp rootfs.
   --live <https://host>         Runs Chrome CDP + Firefox Marionette E2E against live PNetLab:
                                   1. Untouched stock Dark theme check (zero .azam-brand-halo, zero data-azam-skin)
-                                  2. Selecting each of the 8 Studio skins in Platform -> System -> Themes
+                                  2. Selecting each of the 7 Studio skins in Platform -> System -> Themes
                                   3. Verifying /login/ L2 mesh + circular uncropped portrait halo + eye toggle + segmented pill
                                   4. Verifying /main/#/system + temporary lab /lab/topology (zero backdrop-filter, zero infinite loops)
                                   5. Verifying /console/console.html synced palette tokens
@@ -29,14 +29,13 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 INSTALLER = os.path.join(SCRIPT_DIR, "install-azam-skins.py")
 
 SKINS = [
+    ("obsidian-linear", "Obsidian Linear", "rgb(12, 12, 15)"),
+    ("cobalt-synth", "Royal Cobalt Blue", "rgb(6, 21, 51)"),
+    ("oled-steel", "OLED Steel", "rgb(0, 0, 0)"),
+    ("violet-cyber", "Violet Cyber Horizon", "rgb(7, 5, 20)"),
     ("crimson-ops", "Crimson Telemetry", "rgb(10, 6, 8)"),
     ("amber-forge", "Sunset Amber Forge", "rgb(13, 10, 7)"),
-    ("violet-cyber", "Violet Cyber Horizon", "rgb(7, 5, 20)"),
-    ("oceanic-jade", "Oceanic Abyss Jade", "rgb(4, 13, 18)"),
-    ("mocha-dune", "Midnight Mocha Dune", "rgb(15, 12, 12)"),
     ("acid-matrix", "Tactical Lime NOC", "rgb(7, 12, 4)"),
-    ("cobalt-synth", "Cobalt Graphite Studio", "rgb(5, 10, 20)"),
-    ("titanium-oled", "Titanium Obsidian OLED", "rgb(6, 6, 8)"),
 ]
 
 

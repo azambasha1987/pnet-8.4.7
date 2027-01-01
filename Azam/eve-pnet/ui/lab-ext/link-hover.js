@@ -475,7 +475,7 @@ export function initLinkHoverHUD() {
   tetherSvg.appendChild(tetherLine);
   document.body.appendChild(tetherSvg);
 
-  // Fetch cluster host IPs once lazily if needed (PNetLab 8.4.6 uses host_id)
+  // Fetch cluster host IPs once lazily if needed (PNetLab 8.4.7 uses host_id)
   apiJSON('/cluster/api.php?action=status').then((r) => {
     const sats = r?.satellites || r?.data?.satellites || r?.data?.hosts || [];
     if (Array.isArray(sats)) {

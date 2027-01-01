@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch PNETLab 8.4.6 lab-shell island so Fit View ([ ]) truly centers the topology.
+"""Patch PNETLab 8.4.7 lab-shell island so Fit View ([ ]) truly centers the topology.
 
 Root causes fixed:
   1. Upstream bk() / W$() inflates padding along full canvas edges to avoid
@@ -312,7 +312,7 @@ def rollback(bundles, root="/"):
 
 def main():
     import argparse
-    ap = argparse.ArgumentParser(description="Patch PNETLab 8.4.6 lab-shell Fit View centering & measured dimensions")
+    ap = argparse.ArgumentParser(description="Patch PNETLab 8.4.7 lab-shell Fit View centering & measured dimensions")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--rollback", action="store_true")

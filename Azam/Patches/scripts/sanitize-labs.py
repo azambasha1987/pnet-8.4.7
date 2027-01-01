@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-PNETLab 8.4.6 Comprehensive Lab Sanitizer, Optimizer & Configuration Engine
-Maintained in Azam/Patches/ for PNETLab 8.4.6 personal lab environments.
+PNETLab 8.4.7 Comprehensive Lab Sanitizer, Optimizer & Configuration Engine
+Maintained in Azam/Patches/ for PNETLab 8.4.7 personal lab environments.
 """
 
 import argparse

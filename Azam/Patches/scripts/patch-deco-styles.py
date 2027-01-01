@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch PNETLab 8.4.6 lab-shell island so customText boxes preserve border / box-shadow / box-sizing.
+"""Patch PNETLab 8.4.7 lab-shell island so customText boxes preserve border / box-shadow / box-sizing.
 
 Root causes fixed:
   1. Upstream CSS allowlist CH omits "box-shadow" and "box-sizing", so Ni()
@@ -572,7 +572,7 @@ def rollback(bundles, root="/"):
 
 def main():
     import argparse
-    ap = argparse.ArgumentParser(description="Patch PNETLab 8.4.6 lab-shell customText decoration styles")
+    ap = argparse.ArgumentParser(description="Patch PNETLab 8.4.7 lab-shell customText decoration styles")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--rollback", action="store_true")

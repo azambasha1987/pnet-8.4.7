@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opt-in host hardening for PNetLab 8.4.6 VMs (compatible with iptables-persistent; never installs ufw).
+# Opt-in host hardening for PNetLab 8.4.7 VMs (compatible with iptables-persistent; never installs ufw).
 # Usage:
 #   harden-host.sh --role master|satellite --lan-cidr 192.168.1.0/24 [--master-ip 192.168.1.23] [--allow-lan-password] [--install-backup] [--check]
 set -euo pipefail

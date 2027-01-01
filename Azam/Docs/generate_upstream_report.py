@@ -386,16 +386,16 @@ def parse_markdown_to_docx(md_path, docx_path):
     p_title = doc.add_paragraph()
     p_title.paragraph_format.space_before = Pt(0)
     p_title.paragraph_format.space_after = Pt(4)
-    r_title = p_title.add_run("PNETLab Resolute (8.4.6resolute1) Active Bugs, Optimizations & Upstream Patch Dossier")
+    r_title = p_title.add_run("PNETLab Resolute (8.4.7resolute1) Active Bugs, Optimizations & Upstream Patch Dossier")
     r_title.font.name = 'Segoe UI'
     r_title.font.size = Pt(17)
     r_title.font.bold = True
     r_title.font.color.rgb = RGBColor(0x1B, 0x36, 0x5D)
 
     add_callout(doc, "[EXECUTIVE DOSSIER METADATA]",
-        "Target Platform: PNetLab v8.4.6resolute1 (Ubuntu 26.04 LTS 'Resolute')\n"
+        "Target Platform: PNetLab v8.4.7resolute1 (Ubuntu 26.04 LTS 'Resolute')\n"
         "Multi-Node Cluster Topology: Master Controller + Satellite Compute Nodes (1..5)\n"
-        "Audited Scope: Active 8.4.6resolute1 Stock Bugs (1-44) + Solution 1 Self-Healing + 36-Point Suite\n"
+        "Audited Scope: Active 8.4.7resolute1 Stock Bugs (incl. nat0 postup typo) + Solution 1 Self-Healing + 36-Point Suite\n"
         "Author: Azam Basha (AzamLabs) | Prepared For: Upstream Core Development Team | Date: December 2026",
         bg="F1F5F9", border_color="1B365D")
 

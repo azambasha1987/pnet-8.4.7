@@ -66,7 +66,7 @@ async function openPolicyModal() {
   ];
   const syncScopeUI = () => {
     const isRole = scopeSel.value === 'role';
-    targetLbl.innerHTML = isRole ? 'Target Role ID / Name (8.4.6 Admin = <code>0</code>)' : 'Target Username';
+    targetLbl.innerHTML = isRole ? 'Target Role ID / Name (8.4.7 Admin = <code>0</code>)' : 'Target Username';
     targetIn.placeholder = isRole ? 'Select or type role (e.g. 0, 1, editor)' : 'e.g. admin or alice';
     rolesList.innerHTML = '';
     if (isRole) {

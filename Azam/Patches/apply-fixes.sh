@@ -16,7 +16,7 @@ if [ -d "$SCRIPT_DIR/../../pnetlab-debs" ] || ls "$SCRIPT_DIR"/../../install-pne
 fi
 
 echo "================================================================="
-echo "  PNETLab 8.4.6 Upstream-Compatible Hotfix & Patch Manager (Linux)"
+echo "  PNETLab 8.4.7 Upstream-Compatible Hotfix & Patch Manager (Linux)"
 echo "  Root Directory: $ROOT_DIR"
 echo "================================================================="
 

@@ -1,5 +1,7 @@
 # WLC & AP Optimization: Before vs. After RAM Utilization Benchmark
 
+> **Historical Baseline Note (`8.4.7` Port):** Measurements below were captured on `8.4.1resolute1` and are preserved verbatim; re-benchmarking on a live `8.4.7resolute1` VM is pending after deployment.
+
 **Lab:** `Cisco-ISE-Production-Wireless.unl` (`/opt/unetlab/tmp/1`)  
 **Hosts Measured:** `R9-Master` (`192.168.1.23`, `pnetlab`, 31,406 MiB RAM, AMD `svm`) & `Desktop-SAT` (`192.168.1.8`, `r9-sat2`, 62,834 MiB RAM) *(Note: `R7-SAT` `192.168.1.18` was powered off during rollout)*  
 **Before Capture:** `2026-12-16T05:43:41Z` (pre-patch running state on `8.4.1resolute1`)  

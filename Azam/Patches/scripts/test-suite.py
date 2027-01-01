@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PNETLab 8.4.6 Automated Optimization & Platform Hardening Test Suite (36-Point Verification)
+PNETLab 8.4.7 Automated Optimization & Platform Hardening Test Suite (36-Point Verification)
 Validates hypervisor, kernel, network, database, boot hygiene, IOSv config preservation, cluster health, and self-healing layers.
 Author: Azam Basha (AzamLabs)
 """
@@ -3183,7 +3183,7 @@ def main():
         print("Usage: python3 test-suite.py [--help]")
         return 0
     print("=" * 78)
-    print(f" PNETLab 8.4.6 {len(TESTS)}-POINT OPTIMIZATION & PLATFORM HARDENING VERIFICATION SUITE")
+    print(f" PNETLab 8.4.7 {len(TESTS)}-POINT OPTIMIZATION & PLATFORM HARDENING VERIFICATION SUITE")
     print("=" * 78)
     passed = 0
     for name, fn in TESTS:

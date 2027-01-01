@@ -1,4 +1,4 @@
-# PNetLab CI/CD Templates (v2.1.4-8.4.6)
+# PNetLab CI/CD Templates (v2.1.4-8.4.7)
 
 Turnkey GitHub Actions and GitLab CI pipelines powered by scoped **PATs v2** (`ci-runner` preset) and the static `pnetctl` CLI:
 

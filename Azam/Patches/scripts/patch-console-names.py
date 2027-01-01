@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch PNETLab 8.4.6 lab-shell island to preserve node display names in telnet:// URLs.
+"""Patch PNETLab 8.4.7 lab-shell island to preserve node display names in telnet:// URLs.
 
 Root cause:
   PNETLab 8.4.x /api/labs/session/nodes returns bare "telnet://<ip>:<port>" URLs,
@@ -280,7 +280,7 @@ def rollback(bundles, root="/"):
 
 def main():
     import argparse
-    ap = argparse.ArgumentParser(description="Patch PNETLab 8.4.6 lab-shell console tab names")
+    ap = argparse.ArgumentParser(description="Patch PNETLab 8.4.7 lab-shell console tab names")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--rollback", action="store_true")

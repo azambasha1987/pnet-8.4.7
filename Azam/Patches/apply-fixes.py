@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""apply-fixes.py — Master Hotfix, Web/Binary Patcher & Bundle Engine for PNETLab 8.4.6.
+"""apply-fixes.py — Master Hotfix, Web/Binary Patcher & Bundle Engine for PNETLab 8.4.7.
 Maintained in Azam/Patches/ for personal lab environments.
 
 Usage:
@@ -1409,7 +1409,7 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
         else:
             ok_count += 1
 
-    # 15. Fix stock 8.4.6resolute1 script, logrotate, and systemd defects (Bugs 39-43)
+    # 15. Fix stock 8.4.7resolute1 (and legacy 8.4.6resolute1) script, logrotate, and systemd defects (Bugs 39-43)
     # 15a. Executable 0o755 prep_*.sh scripts missing #!/bin/bash shebang (Bug 43)
     missing_sb_fixed = []
     missing_sb_dirty = []
@@ -1473,64 +1473,97 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
     c8k_p = "/opt/unetlab/config_scripts/prep_c8000vcm.sh"
     if os.path.isfile(c8k_p):
         c8k_src = open(c8k_p, "r", encoding="utf-8", errors="replace").read()
-        if r'\$e cat ${1}/startup-config' in c8k_src or r"\$e cat ${1}/startup-config" in c8k_src:
+        is_847_lib = "prep_lib.sh" in c8k_src and r'\$e cat $CFG' in c8k_src
+        is_846_legacy = r'\$e cat ${1}/startup-config' in c8k_src or r"\$e cat ${1}/startup-config" in c8k_src
+        if is_847_lib or is_846_legacy:
             if check_mode or dry_run:
                 if check_mode:
                     log("prep_c8000vcm.sh appends startup-config after MIME closing boundary (Bug 40 --check failed).", "WARN")
                     fail_count += 1
                 else:
-                    log("Would patch prep_c8000vcm.sh MIME insertion and quoting (Dry Run).", "APPLIED")
+                    log("Would patch prep_c8000vcm.sh MIME insertion and non-destructive startup-config handling (Dry Run).", "APPLIED")
                     ok_count += 1
             else:
                 if not os.path.exists(c8k_p + ".orig"):
                     shutil.copy2(c8k_p, c8k_p + ".orig")
-                c8k_new = (
-                    "#!/bin/bash\n"
-                    "# Hardened by Azam/Patches (Bug 40): safe quoting, non-destructive startup-config indent,\n"
-                    "# and insertion BEFORE the closing MIME boundary.\n"
-                    "set -euo pipefail\n"
-                    'NODE_DIR="${1:?usage: $0 <node_dir>}"\n'
-                    'if ! grep -q "username eveconfigscraper" "${NODE_DIR}/startup-config"; then\n'
-                    '\tsed -i \'0,/username \\w/s//username eveconfigscraper privilege 15 secret eveconfigscraper\\n&/\' "${NODE_DIR}/startup-config"\n'
-                    "fi\n"
-                    'if grep -q "MIME-Version:" "${NODE_DIR}/startup-config"; then\n'
-                    '\tcp -f -- "${NODE_DIR}/startup-config" "${NODE_DIR}/ciscosdwan_cloud_init.cfg"\n'
-                    "else\n"
-                    '\tcat > "${NODE_DIR}/ciscosdwan_cloud_init.cfg" << \'ENDOFMIME\'\n'
-                    'Content-Type: multipart/mixed; boundary="===================================="\n'
-                    'MIME-Version: 1.0\n'
-                    '--====================================\n'
-                    '#cloud-config\n'
-                    'vinitparam:\n'
-                    ' - uuid : C8K-00000000-0000-0000-0000-000000000000\n'
-                    ' - otp : 00000000000000000000000000000000\n'
-                    ' - vbond : 203.0.113.1\n'
-                    ' - org : eve-lab\n'
-                    ' - rcc : true\n'
-                    'ca-certs:\n'
-                    '  remove-defaults: false\n'
-                    '--====================================\n'
-                    '#cloud-boothook\n'
-                    'config-transaction\n'
-                    '!\n'
-                    'logging discriminator GO-AWAY mnemonic drops PLATFORM_ERROR\n'
-                    'logging console discriminator GO-AWAY\n'
-                    '!\n'
-                    'line con 0\n'
-                    ' exec-timeout 0 0\n'
-                    ' logging synchronous\n'
-                    ' stopbits 1\n'
-                    'platform console serial\n'
-                    'commit\n'
-                    'ENDOFMIME\n'
-                    '\tsed \'s/^/  /\' "${NODE_DIR}/startup-config" >> "${NODE_DIR}/ciscosdwan_cloud_init.cfg"\n'
-                    '\tprintf \'\\n--====================================--\\n\' >> "${NODE_DIR}/ciscosdwan_cloud_init.cfg"\n'
-                    "fi\n"
-                    'mkisofs -o "${NODE_DIR}/config.iso" -l --iso-level 2 "${NODE_DIR}/ciscosdwan_cloud_init.cfg"\n'
-                )
-                _atomic_write_text(c8k_p, c8k_new, 0o755)
-                log("Patched prep_c8000vcm.sh MIME boundary insertion and quoting.", "APPLIED")
-                ok_count += 1
+                if is_847_lib:
+                    old_847_blk = (
+                        '\t# Indent any user startup-config and insert it before the closing boundary\n'
+                        '\tif [ "$HAVE" ]; then\n'
+                        '\t\tsed -i \'s/^/  /g\' "$CFG"\n'
+                        '\t\tsed -i -e "\\$e cat $CFG" "$OUT"\n'
+                        '\tfi\n'
+                    )
+                    new_847_blk = (
+                        '\t# Indent any user startup-config non-destructively and insert it BEFORE the closing boundary\n'
+                        '\t# (Hardened by Azam/Patches Bug 40 while preserving 8.4.7 prep_lib.sh FD pinning & $STAGE)\n'
+                        '\tif [ "$HAVE" ]; then\n'
+                        '\t\tsed \'s/^/  /\' "$CFG" >> "$OUT"\n'
+                        '\tfi\n'
+                        '\tprintf \'\\n--====================================--\\n\' >> "$OUT"\n'
+                    )
+                    if old_847_blk in c8k_src:
+                        c8k_new = c8k_src.replace(old_847_blk, new_847_blk, 1)
+                        # Remove any trailing closing boundary line inside ENDOFMIME if duplicated right before old_847_blk
+                        c8k_new = c8k_new.replace(
+                            '\n--====================================--\nENDOFMIME\n',
+                            '\nENDOFMIME\n',
+                            1,
+                        )
+                        _atomic_write_text(c8k_p, c8k_new, 0o755)
+                        log("Patched 8.4.7 prep_c8000vcm.sh MIME boundary insertion (preserving prep_lib.sh).", "APPLIED")
+                        ok_count += 1
+                    else:
+                        log("8.4.7 prep_c8000vcm.sh MIME insertion block not matched cleanly; skipped.", "WARN")
+                        fail_count += 1
+                else:
+                    c8k_new = (
+                        "#!/bin/bash\n"
+                        "# Hardened by Azam/Patches (Bug 40): safe quoting, non-destructive startup-config indent,\n"
+                        "# and insertion BEFORE the closing MIME boundary.\n"
+                        "set -euo pipefail\n"
+                        'NODE_DIR="${1:?usage: $0 <node_dir>}"\n'
+                        'if ! grep -q "username eveconfigscraper" "${NODE_DIR}/startup-config"; then\n'
+                        '\tsed -i \'0,/username \\w/s//username eveconfigscraper privilege 15 secret eveconfigscraper\\n&/\' "${NODE_DIR}/startup-config"\n'
+                        "fi\n"
+                        'if grep -q "MIME-Version:" "${NODE_DIR}/startup-config"; then\n'
+                        '\tcp -f -- "${NODE_DIR}/startup-config" "${NODE_DIR}/ciscosdwan_cloud_init.cfg"\n'
+                        "else\n"
+                        '\tcat > "${NODE_DIR}/ciscosdwan_cloud_init.cfg" << \'ENDOFMIME\'\n'
+                        'Content-Type: multipart/mixed; boundary="===================================="\n'
+                        'MIME-Version: 1.0\n'
+                        '--====================================\n'
+                        '#cloud-config\n'
+                        'vinitparam:\n'
+                        ' - uuid : C8K-00000000-0000-0000-0000-000000000000\n'
+                        ' - otp : 00000000000000000000000000000000\n'
+                        ' - vbond : 203.0.113.1\n'
+                        ' - org : eve-lab\n'
+                        ' - rcc : true\n'
+                        'ca-certs:\n'
+                        '  remove-defaults: false\n'
+                        '--====================================\n'
+                        '#cloud-boothook\n'
+                        'config-transaction\n'
+                        '!\n'
+                        'logging discriminator GO-AWAY mnemonic drops PLATFORM_ERROR\n'
+                        'logging console discriminator GO-AWAY\n'
+                        '!\n'
+                        'line con 0\n'
+                        ' exec-timeout 0 0\n'
+                        ' logging synchronous\n'
+                        ' stopbits 1\n'
+                        'platform console serial\n'
+                        'commit\n'
+                        'ENDOFMIME\n'
+                        '\tsed \'s/^/  /\' "${NODE_DIR}/startup-config" >> "${NODE_DIR}/ciscosdwan_cloud_init.cfg"\n'
+                        '\tprintf \'\\n--====================================--\\n\' >> "${NODE_DIR}/ciscosdwan_cloud_init.cfg"\n'
+                        "fi\n"
+                        'mkisofs -o "${NODE_DIR}/config.iso" -l --iso-level 2 "${NODE_DIR}/ciscosdwan_cloud_init.cfg"\n'
+                    )
+                    _atomic_write_text(c8k_p, c8k_new, 0o755)
+                    log("Patched prep_c8000vcm.sh MIME boundary insertion and quoting.", "APPLIED")
+                    ok_count += 1
         else:
             ok_count += 1
 
@@ -1989,7 +2022,7 @@ def main():
         sys.exit(0 if ok else 1)
 
     print("=" * 65)
-    print("  PNETLab 8.4.6 Upstream-Compatible Hotfix & Patch Manager")
+    print("  PNETLab 8.4.7 Upstream-Compatible Hotfix & Patch Manager")
     print(f"  Working Directory: {ROOT_DIR} (host_only={host_only})")
     if check_mode:
         print("  MODE: Strict Check (Exits non-zero if any patch is missing)")

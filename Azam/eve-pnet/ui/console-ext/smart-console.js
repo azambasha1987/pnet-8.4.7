@@ -159,7 +159,7 @@ function openFilterDrawer(targetPane = null) {
     try { re = new RegExp(pat || '.', 'i'); } catch (e) { out.textContent = e.message; return; }
     const active = targetPane
       || document.querySelector('.ep-split-cell.is-active .ctab-pane')
-      || Array.from(document.querySelectorAll('.ctab-pane')).find((p) => p.style.display !== 'none')
+      || Array.from(document.querySelectorAll('.ctab-pane')).find((p) => !p.dataset.epCapture && p.style.display !== 'none' && p.style.visibility !== 'hidden')
       || document.querySelector('.ctab-pane');
     const lines = collectPaneTextLines(active).filter((ln) => re.test(ln));
     for (const ln of lines.slice(-200)) {
@@ -587,7 +587,7 @@ function openVNCControlsDrawer() {
   body.querySelector('#ep-vnc-copy-buf').onclick = async () => {
     const msg = body.querySelector('#ep-vnc-msg');
     const active = document.querySelector('.ep-split-cell.is-active .ctab-pane')
-      || Array.from(document.querySelectorAll('.ctab-pane')).find((p) => p.style.display !== 'none')
+      || Array.from(document.querySelectorAll('.ctab-pane')).find((p) => !p.dataset.epCapture && p.style.display !== 'none' && p.style.visibility !== 'hidden')
       || document.querySelector('.ctab-pane');
     const txt = active ? collectPaneTextLines(active).join('\n').trimEnd() : '';
     if (!txt) { msg.textContent = 'No text buffer available in active pane.'; return; }

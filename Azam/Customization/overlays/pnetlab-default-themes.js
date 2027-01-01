@@ -68,9 +68,10 @@
       logo.addEventListener('load', function () { centerLogoBounds(logo); });
     }
 
-    // Accessible password show/hide eye toggle
+    // Accessible password show/hide eye toggle (skip when 8.4.7 ships native #password-toggle / .pw-wrap)
     var pass = document.getElementById('password');
-    if (pass && pass.parentElement && !pass.parentElement.classList.contains('azam-pw-wrap')) {
+    var hasNativePwToggle = !!(document.getElementById('password-toggle') || (pass && pass.closest && pass.closest('.pw-wrap')));
+    if (pass && !hasNativePwToggle && pass.parentElement && !pass.parentElement.classList.contains('azam-pw-wrap')) {
       var pwWrap = document.createElement('div');
       pwWrap.className = 'azam-pw-wrap';
       pass.parentElement.insertBefore(pwWrap, pass);
