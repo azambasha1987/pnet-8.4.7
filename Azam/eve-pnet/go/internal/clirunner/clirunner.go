@@ -261,7 +261,64 @@ func stripANSI(s string) string {
 	return ansiEscapeRe.ReplaceAllString(s, "")
 }
 
-func sendAndWaitPrompt(ctx context.Context, sub *consolemux.Subscriber, promptRe *regexp.Regexp, cmd string, timeout time.Duration) (string, error) {
+type iacFilter struct {
+	state int // 0=normal, 1=IAC, 2=IAC+cmd(WILL/WONT/DO/DONT), 3=SB, 4=SB+IAC
+	cmd   byte
+}
+
+func (f *iacFilter) Process(in []byte) (clean []byte, replies []byte) {
+	clean = make([]byte, 0, len(in))
+	for _, b := range in {
+		switch f.state {
+		case 0:
+			if b == 0xff {
+				f.state = 1
+			} else {
+				clean = append(clean, b)
+			}
+		case 1:
+			switch b {
+			case 0xff:
+				clean = append(clean, 0xff)
+				f.state = 0
+			case 251, 252, 253, 254:
+				f.cmd = b
+				f.state = 2
+			case 250: // SB
+				f.state = 3
+			default:
+				f.state = 0
+			}
+		case 2:
+			switch f.cmd {
+			case 251: // WILL -> DONT (254)
+				replies = append(replies, 0xff, 254, b)
+			case 253: // DO -> WONT (252)
+				replies = append(replies, 0xff, 252, b)
+			}
+			f.state = 0
+		case 3:
+			if b == 0xff {
+				f.state = 4
+			}
+		case 4:
+			if b == 240 { // SE
+				f.state = 0
+			} else if b != 0xff {
+				f.state = 3
+			}
+		}
+	}
+	return clean, replies
+}
+
+// filterTelnetIAC removes telnet control sequences (0xff) and returns refusal bytes to write back.
+func filterTelnetIAC(in []byte) (clean []byte, replies []byte) {
+	var f iacFilter
+	return f.Process(in)
+}
+
+func sendAndWaitPrompt(ctx context.Context, sub *consolemux.Subscriber, promptRe *regexp.Regexp, cmd string, timeout time.Duration, iac *iacFilter) (string, error) {
 	if _, err := sub.Write([]byte(cmd + "\r")); err != nil {
 		return "", err
 	}
@@ -272,6 +329,13 @@ func sendAndWaitPrompt(ctx context.Context, sub *consolemux.Subscriber, promptRe
 		case chunk, ok := <-sub.Ch:
 			if !ok {
 				return cleanCLIOutput(out.String(), cmd), nil
+			}
+			if iac != nil {
+				cl, rep := iac.Process(chunk)
+				if len(rep) > 0 {
+					_, _ = sub.Write(rep)
+				}
+				chunk = cl
 			}
 			out.Write(chunk)
 			cur := stripANSI(out.String())
@@ -309,14 +373,18 @@ func (m *Manager) execConfigBatch(ctx context.Context, job *Job, req Request, dr
 	if err != nil {
 		promptRe = regexp.MustCompile(`[#>$]\s*$`)
 	}
+	var iac *iacFilter
+	if strings.Contains(req.Target, ":") {
+		iac = &iacFilter{}
+	}
 	cmdTimeout := time.Duration(maxInt(req.TimeoutS, 15)) * time.Second
-	drainBriefly(sub.Ch, 180*time.Millisecond)
+	drainBriefly(sub, 180*time.Millisecond, iac)
 	if drv.DisablePager != "" {
 		_, _ = sub.Write([]byte(drv.DisablePager + "\r"))
-		drainBriefly(sub.Ch, 250*time.Millisecond)
+		drainBriefly(sub, 250*time.Millisecond, iac)
 	}
 	if strings.TrimSpace(drv.ConfigEnter) != "" {
-		if _, err := sendAndWaitPrompt(ctx, sub, promptRe, drv.ConfigEnter, cmdTimeout); err != nil {
+		if _, err := sendAndWaitPrompt(ctx, sub, promptRe, drv.ConfigEnter, cmdTimeout, iac); err != nil {
 			return fmt.Errorf("enter config mode (%q): %w", drv.ConfigEnter, err)
 		}
 	}
@@ -332,7 +400,7 @@ func (m *Manager) execConfigBatch(ctx context.Context, job *Job, req Request, dr
 			if exitLine == "" {
 				continue
 			}
-			_, _ = sendAndWaitPrompt(exitCtx, sub, promptRe, exitLine, 10*time.Second)
+			_, _ = sendAndWaitPrompt(exitCtx, sub, promptRe, exitLine, 10*time.Second, iac)
 		}
 	}()
 
@@ -346,7 +414,7 @@ func (m *Manager) execConfigBatch(ctx context.Context, job *Job, req Request, dr
 			sendCmd = "do " + cmd
 		}
 		start := time.Now()
-		raw, rerr := sendAndWaitPrompt(ctx, sub, promptRe, sendCmd, cmdTimeout)
+		raw, rerr := sendAndWaitPrompt(ctx, sub, promptRe, sendCmd, cmdTimeout, iac)
 		res := CommandResult{
 			Cmd:        cmd,
 			Raw:        raw,
@@ -389,21 +457,34 @@ func (m *Manager) execViaConsoleMux(ctx context.Context, req Request, drv Driver
 	if err != nil {
 		promptRe = regexp.MustCompile(`[#>$]\s*$`)
 	}
+	var iac *iacFilter
+	if strings.Contains(req.Target, ":") {
+		iac = &iacFilter{}
+	}
 	// Drain any stale buffered banner/prompt bytes before sending commands.
-	drainBriefly(sub.Ch, 180*time.Millisecond)
+	drainBriefly(sub, 180*time.Millisecond, iac)
 	if drv.DisablePager != "" && req.Mode != "shell" {
 		_, _ = sub.Write([]byte(drv.DisablePager + "\r"))
-		drainBriefly(sub.Ch, 250*time.Millisecond)
+		drainBriefly(sub, 250*time.Millisecond, iac)
 	}
-	return sendAndWaitPrompt(ctx, sub, promptRe, cmd, time.Duration(maxInt(req.TimeoutS, 15))*time.Second)
+	return sendAndWaitPrompt(ctx, sub, promptRe, cmd, time.Duration(maxInt(req.TimeoutS, 15))*time.Second, iac)
 }
 
-func drainBriefly(ch chan []byte, d time.Duration) {
+func drainBriefly(sub *consolemux.Subscriber, d time.Duration, iac *iacFilter) {
 	t := time.NewTimer(d)
 	defer t.Stop()
 	for {
 		select {
-		case <-ch:
+		case chunk, ok := <-sub.Ch:
+			if !ok {
+				return
+			}
+			if iac != nil {
+				_, rep := iac.Process(chunk)
+				if len(rep) > 0 {
+					_, _ = sub.Write(rep)
+				}
+			}
 		case <-t.C:
 			return
 		}

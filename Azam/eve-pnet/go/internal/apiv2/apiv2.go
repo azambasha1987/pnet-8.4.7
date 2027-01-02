@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,11 +36,18 @@ import (
 	"eve-pnet/internal/wirelessctl"
 )
 
-// sysClassNetDir, pnetDBPath, and labsRootDir are overridable in unit tests.
+// sysClassNetDir, pnetDBPath, labsRootDir, and sqliteQueryFn are overridable in unit tests.
 var (
 	sysClassNetDir = "/sys/class/net"
 	pnetDBPath     = "/var/lib/pnetlab/db/pnetlab.db"
 	labsRootDir    = "/opt/unetlab/labs"
+	sqliteQueryFn  = func(ctx context.Context, dbPath, query string) (string, error) {
+		if _, err := os.Stat(dbPath); err != nil {
+			return "", err
+		}
+		out, err := exec.CommandContext(ctx, "sqlite3", "-readonly", dbPath, query).Output()
+		return strings.TrimSpace(string(out)), err
+	}
 )
 
 type unlLabXML struct {
@@ -104,16 +112,11 @@ func resolveP2PFromDB(sid, lid string) string {
 	if err != nil || sidNum <= 0 {
 		return ""
 	}
-	if _, err := os.Stat(pnetDBPath); err != nil {
-		return ""
-	}
 	q := fmt.Sprintf("SELECT lab_session_path FROM lab_sessions WHERE lab_session_id=%d LIMIT 1;", sidNum)
-	out, err := exec.Command("sqlite3", "-readonly", pnetDBPath, q).Output()
-	if err != nil {
-		return ""
-	}
-	labRel := strings.TrimSpace(string(out))
-	if labRel == "" {
+	cctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	labRel, err := sqliteQueryFn(cctx, pnetDBPath, q)
+	cancel()
+	if err != nil || labRel == "" {
 		return ""
 	}
 	labPath, err := common.SafeJoin(labsRootDir, strings.TrimPrefix(labRel, "/"))
@@ -125,12 +128,14 @@ func resolveP2PFromDB(sid, lid string) string {
 		return ""
 	}
 	nq := fmt.Sprintf("SELECT node_session_nid, node_session_id FROM node_sessions WHERE node_session_lab=%d;", sidNum)
-	nout, err := exec.Command("sqlite3", "-readonly", pnetDBPath, nq).Output()
+	nctx, ncancel := context.WithTimeout(context.Background(), 2*time.Second)
+	nout, err := sqliteQueryFn(nctx, pnetDBPath, nq)
+	ncancel()
 	if err != nil {
 		return ""
 	}
 	nsMap := map[string]string{}
-	for _, line := range strings.Split(strings.TrimSpace(string(nout)), "\n") {
+	for _, line := range strings.Split(strings.TrimSpace(nout), "\n") {
 		parts := strings.SplitN(strings.TrimSpace(line), "|", 2)
 		if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
 			nsMap[parts[0]] = parts[1]
@@ -260,13 +265,15 @@ type Service struct {
 	Snoop       *snoop.Store
 	Wireless    *wirelessctl.Store
 	TruthPoller *wirelessctl.TruthPoller
-	Upstream    string
-	LabsDir    string
-	Version    string
-	targetMu   sync.RWMutex
-	targetMap  map[string][2]string // consolemux key -> [sessionID, nodeID]
-	idempMu    sync.Mutex
-	idemp      map[string]idemEntry
+	Upstream              string
+	LabsDir               string
+	Version               string
+	ConsoleTargetResolver func(ctx context.Context, r *http.Request, sid, nid string) (string, error)
+	SessionLabResolver    func(ctx context.Context, r *http.Request, sid string) (labspec.Lab, error)
+	targetMu              sync.RWMutex
+	targetMap             map[string][2]string // consolemux key -> [sessionID, nodeID]
+	idempMu               sync.Mutex
+	idemp                 map[string]idemEntry
 }
 
 // NewService constructs a fully wired API v2 service.
@@ -337,7 +344,7 @@ func NewService(version, upstream, dataDir string, ac *auth.Client, ps *pat.Stor
 	return svc
 }
 
-// Close gracefully stops background truth polling, flushes PAT state, and closes console multiplexers.
+// Close gracefully stops background truth polling, stops active captures, flushes PAT state, and closes console multiplexers.
 func (s *Service) Close() {
 	if s == nil {
 		return
@@ -345,12 +352,180 @@ func (s *Service) Close() {
 	if s.TruthPoller != nil {
 		s.TruthPoller.Stop()
 	}
+	if s.PCAP != nil {
+		s.PCAP.StopAll()
+	}
 	if s.PATs != nil {
 		s.PATs.Close()
 	}
 	if s.ConsoleMux != nil {
 		s.ConsoleMux.CloseAll()
 	}
+}
+
+func (s *Service) resolveConsoleTarget(ctx context.Context, r *http.Request, sid, nid string) string {
+	if s.ConsoleTargetResolver != nil {
+		if tgt, err := s.ConsoleTargetResolver(ctx, r, sid, nid); err == nil && strings.TrimSpace(tgt) != "" {
+			return strings.TrimSpace(tgt)
+		}
+	}
+	sockPath := fmt.Sprintf("/opt/unetlab/tmp/%s/%s/console.sock", sid, nid)
+	if common.ValidNodeID(sid) && common.ValidNodeID(nid) {
+		if st, err := os.Stat(sockPath); err == nil && !st.IsDir() {
+			return sockPath
+		}
+	}
+	if sidNum, serr := strconv.Atoi(strings.TrimSpace(sid)); serr == nil && sidNum > 0 {
+		if nidNum, nerr := strconv.Atoi(strings.TrimSpace(nid)); nerr == nil && nidNum > 0 {
+			q := fmt.Sprintf("SELECT node_session_port, COALESCE(node_session_host, 0) FROM node_sessions WHERE node_session_lab=%d AND node_session_nid=%d AND node_session_running=1 LIMIT 1;", sidNum, nidNum)
+			cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			line, qerr := sqliteQueryFn(cctx, pnetDBPath, q)
+			cancel()
+			if qerr == nil && line != "" {
+				parts := strings.Split(line, "|")
+				if port, perr := strconv.Atoi(strings.TrimSpace(parts[0])); perr == nil && port > 0 && port < 65536 {
+					host := "127.0.0.1"
+					resolved := true
+					if len(parts) > 1 {
+						hval := strings.TrimSpace(parts[1])
+						if hval != "" && hval != "0" && hval != "1" {
+							if net.ParseIP(hval) != nil {
+								host = hval
+							} else if hid, herr := strconv.Atoi(hval); herr == nil && hid > 1 {
+								hq := fmt.Sprintf("SELECT host_ip FROM hosts WHERE host_id=%d LIMIT 1;", hid)
+								hctx, hcancel := context.WithTimeout(ctx, 2*time.Second)
+								hip, herr2 := sqliteQueryFn(hctx, pnetDBPath, hq)
+								hcancel()
+								if herr2 == nil && net.ParseIP(strings.TrimSpace(hip)) != nil {
+									host = strings.TrimSpace(hip)
+								} else {
+									resolved = false
+								}
+							}
+						}
+					}
+					if resolved {
+						return net.JoinHostPort(host, strconv.Itoa(port))
+					}
+				}
+			}
+		}
+	}
+	if s.Auth != nil && r != nil && r.Header.Get("Cookie") != "" {
+		if nodes, err := auth.FetchUpstreamJSON[map[string]auth.NodeSummary](s.Auth, r, "/api/labs/session/nodes"); err == nil && nodes != nil {
+			if node, ok := (*nodes)[nid]; ok && strings.TrimSpace(node.URL) != "" {
+				if u, uerr := url.Parse(strings.TrimSpace(node.URL)); uerr == nil && strings.EqualFold(u.Scheme, "telnet") && u.Port() != "" {
+					host := u.Hostname()
+					if host == "" || host == "0.0.0.0" {
+						host = "127.0.0.1"
+					}
+					return net.JoinHostPort(host, u.Port())
+				}
+			}
+		}
+	}
+	return sockPath
+}
+
+func (s *Service) resolveSessionLab(ctx context.Context, r *http.Request, sid string) labspec.Lab {
+	var lab labspec.Lab
+	if s.SessionLabResolver != nil {
+		if l, err := s.SessionLabResolver(ctx, r, sid); err == nil && len(l.Nodes) > 0 {
+			lab = l
+		}
+	}
+	if len(lab.Nodes) == 0 {
+		if sidNum, err := strconv.Atoi(strings.TrimSpace(sid)); err == nil && sidNum > 0 {
+			q := fmt.Sprintf("SELECT lab_session_path FROM lab_sessions WHERE lab_session_id=%d LIMIT 1;", sidNum)
+			cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			labRel, qerr := sqliteQueryFn(cctx, pnetDBPath, q)
+			cancel()
+			if qerr == nil && strings.TrimSpace(labRel) != "" {
+				root := s.LabsDir
+				if root == "" {
+					root = labsRootDir
+				}
+				if full, jerr := common.SafeJoin(root, strings.TrimLeft(strings.TrimSpace(labRel), "/")); jerr == nil {
+					if xmlData, rerr := os.ReadFile(full); rerr == nil {
+						if parsed, ierr := labspec.Import(string(xmlData), "unl"); ierr == nil {
+							lab = parsed
+						}
+					}
+				}
+			}
+		}
+	}
+	if len(lab.Nodes) == 0 && s.Auth != nil && r != nil && r.Header.Get("Cookie") != "" {
+		if sess, err := s.Auth.FetchLabSession(r); err == nil && sess != nil && strings.TrimSpace(sess.Path) != "" {
+			if parsed, perr := s.findLabByIDOrPath("", sess.Path); perr == nil {
+				lab = parsed
+			}
+		}
+		if len(lab.Nodes) == 0 {
+			if nodes, err := s.Auth.FetchSessionNodes(r); err == nil && nodes != nil {
+				ids := make([]string, 0, len(nodes))
+				for id := range nodes {
+					ids = append(ids, id)
+				}
+				sort.Strings(ids)
+				for _, id := range ids {
+					ns := nodes[id]
+					name := strings.TrimSpace(ns.Name)
+					if name == "" {
+						name = "node-" + id
+					}
+					tmpl := strings.TrimSpace(ns.Template)
+					if tmpl == "" {
+						tmpl = strings.TrimSpace(ns.Type)
+					}
+					if tmpl == "" {
+						tmpl = "linux"
+					}
+					lab.Nodes = append(lab.Nodes, labspec.Node{
+						ID:           id,
+						Name:         name,
+						Template:     tmpl,
+						UseInTestbed: true,
+					})
+				}
+			}
+		}
+	}
+	if len(lab.Nodes) == 0 && s.Snoop != nil {
+		seen := map[string]bool{}
+		var nids []string
+		for _, e := range s.Snoop.List(sid) {
+			if e.NodeID != "" && !seen[e.NodeID] {
+				seen[e.NodeID] = true
+				nids = append(nids, e.NodeID)
+			}
+		}
+		sort.Strings(nids)
+		for _, nid := range nids {
+			lab.Nodes = append(lab.Nodes, labspec.Node{
+				ID:           nid,
+				Name:         "node-" + nid,
+				Template:     "linux",
+				UseInTestbed: true,
+			})
+		}
+	}
+	if strings.TrimSpace(lab.Name) == "" {
+		lab.Name = "session-" + sid
+	}
+	anyIncluded := false
+	for _, n := range lab.Nodes {
+		if n.UseInTestbed {
+			anyIncluded = true
+			break
+		}
+	}
+	if !anyIncluded {
+		for i := range lab.Nodes {
+			lab.Nodes[i].UseInTestbed = true
+		}
+	}
+	return lab
 }
 
 func computeETag(b []byte) string {
@@ -623,7 +798,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		req.SessionID, req.NodeID = segs[1], segs[3]
 		if req.Target == "" {
-			req.Target = fmt.Sprintf("/opt/unetlab/tmp/%s/%s/console.sock", req.SessionID, req.NodeID)
+			req.Target = s.resolveConsoleTarget(r.Context(), r, req.SessionID, req.NodeID)
 		}
 		s.targetMu.Lock()
 		s.targetMap[req.Target] = [2]string{req.SessionID, req.NodeID}
@@ -938,7 +1113,8 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				l3Map[e.NodeID] = e.IPv4[0]
 			}
 		}
-		tb, err := labspec.GenerateTestbed(labspec.Lab{Name: "session-" + segs[1]}, r.URL.Query().Get("format"), l3Map)
+		lab := s.resolveSessionLab(r.Context(), r, segs[1])
+		tb, err := labspec.GenerateTestbed(lab, r.URL.Query().Get("format"), l3Map)
 		if err != nil {
 			writeRFCError(w, reqID, 400, "bad_format", err.Error(), "")
 			return

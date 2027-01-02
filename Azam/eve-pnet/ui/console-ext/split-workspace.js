@@ -391,11 +391,49 @@ export function applySplitLayout(mode, panesHost, opts = {}) {
           p.style.visibility = 'hidden';
           p.style.pointerEvents = 'none';
           p.style.zIndex = '-1';
+        } else {
+          p.style.display = 'none';
         }
         panesHost.appendChild(p);
       });
       grid.remove();
     }
+    const hostPanes = Array.from(panesHost.querySelectorAll('.ctab-pane')).filter((p) => !p.dataset.epCapture);
+    hostPanes.forEach((p) => { p.style.display = 'none'; });
+    const tabs = Array.from(document.querySelectorAll('.ctab'));
+    let activeLabel = '';
+    try { activeLabel = localStorage.getItem('ep_console_active_node') || ''; } catch (_) {}
+    let activeTab = tabs.find((b) => b.classList.contains('active'));
+    if (!activeTab && activeLabel) {
+      activeTab = tabs.find((b) => cleanTabText(b) === activeLabel);
+    }
+    if (!activeTab && tabs.length > 0) {
+      activeTab = tabs[0];
+    }
+    let activePane = null;
+    if (activeTab) {
+      const wantId = activeTab.dataset.tabid || '';
+      const wantKey = activeTab.dataset.epTabKey || '';
+      const wantLbl = cleanTabText(activeTab);
+      const tabIdx = tabs.indexOf(activeTab);
+      activePane = hostPanes.find((p) =>
+        (wantId && (p.dataset.tabid === wantId || p.id === wantId))
+        || (wantKey && p.dataset.epTabKey === wantKey)
+        || (wantLbl && p.dataset.epLabel === wantLbl)
+      ) || hostPanes[tabIdx] || hostPanes[0] || null;
+      if (typeof activeTab.click === 'function') {
+        activeTab.click();
+      }
+    } else if (hostPanes.length > 0) {
+      activePane = (activeLabel && hostPanes.find((p) => p.dataset.epLabel === activeLabel)) || hostPanes[0];
+    }
+    hostPanes.forEach((p) => {
+      if (p === activePane) {
+        if (p.style.display === 'none') p.style.display = '';
+      } else {
+        p.style.display = 'none';
+      }
+    });
     panesHost.style.display = '';
     window.dispatchEvent(new Event('resize'));
     return;

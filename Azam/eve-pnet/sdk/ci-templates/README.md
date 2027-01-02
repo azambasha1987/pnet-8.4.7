@@ -4,7 +4,7 @@ Turnkey GitHub Actions and GitLab CI pipelines powered by scoped **PATs v2** (`c
 
 1. **Secret Scan** — detects accidental commits of `pnl_pat_*` tokens using `overlays/gitleaks-pnetlab.toml`.
 2. **KSM-Aware Sizing Gate** — fails fast if the lab exceeds available Master/Satellite RAM.
-3. **Validation + JUnit XML** — runs `pnetctl validate --junit junit-pnetlab.xml`.
+3. **Validation + JUnit XML** — runs `pnetctl validate -spec "$LAB_SPEC" -junit-file junit-pnetlab.xml`.
 4. **Failure Artifacts** — collects JUnit XML, `.pcap` captures, and console logs even on failure.
 5. **Guaranteed Teardown** — cleans up ephemeral session state under `if: always()` / `when: always`.
 

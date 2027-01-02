@@ -213,6 +213,17 @@ def config_put(handler):
         return False
     return i == 0
 
+def unlock(filename):
+    # Remove the lock file
+    if not filename:
+        return
+    lock = '%s/.lock' %(os.path.dirname(filename))
+    if os.path.exists(lock):
+        try:
+            os.remove(lock)
+        except OSError:
+            pass
+
 def usage():
     print('Usage: %s <standard options>' %(sys.argv[0]));
     print('Standard Options:');
@@ -296,16 +307,12 @@ def main(action, filename, port):
         print(type(e))  # the exception instance
         print(e.args)   # arguments stored in .args
         print(e)        # __str__ allows args to be printed directly,
-        if filename:
-            _lk = '%s/.lock' % (os.path.dirname(filename))
-            if os.path.exists(_lk):
-                try:
-                    os.remove(_lk)
-                except OSError:
-                    pass
         if handler is not None:
             node_quit(handler)
         sys.exit(1)
+    finally:
+        if action == 'put' and filename:
+            unlock(filename)
 
 if __name__ == "__main__":
     action = None
@@ -381,13 +388,17 @@ if __name__ == "__main__":
         # Waiting for the child process to end
         time.sleep(1)
 
-    if p.is_alive():
-        # Timeout occurred
+    timedout = p.is_alive()
+    if timedout:
         print('ERROR: timeout occurred.')
         p.terminate()
-        sys.exit(127)
+        p.join(5)
 
-    if p.exitcode != 0:
+    if action == 'put':
+        # Configured or not, the node is not being configured any more
+        unlock(filename)
+
+    if timedout or p.exitcode != 0:
         sys.exit(127)
 
     sys.exit(0)

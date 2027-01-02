@@ -183,15 +183,7 @@ def _parse_ios_ace_body(action, body, acl_kind):
         rule["has_log"] = True
 
     if acl_kind == "standard":
-        if toks[0].lower() in ("any", "any4"):
-            rule["src"] = "any"
-        elif toks[0].lower() == "host" and len(toks) >= 2:
-            rule["src"] = f"host {toks[1]}"
-        elif re.match(r"^\d{1,3}(?:\.\d{1,3}){3}$", toks[0]):
-            if len(toks) >= 2 and re.match(r"^\d{1,3}(?:\.\d{1,3}){3}$", toks[1]):
-                rule["src"] = f"{toks[0]} {toks[1]}"
-            else:
-                rule["src"] = f"host {toks[0]}"
+        rule["src"], _ = _consume_ip_spec(toks, 0)
         return rule
 
     idx = 0
@@ -741,7 +733,18 @@ access-list OUTSIDE line 2 extended deny tcp any host 10.10.2.10 eq www (hitcnt=
     nfp = parse_access_lists(nft, "linux")
     assert len(nfp) == 1 and nfp[0]["entries"][0]["hits"] == 6 and nfp[0]["entries"][0]["action"] == "deny"
 
-    print(json.dumps({"selftest": "PASS", "cases": 9}))
+    # 10. Standard ACL CIDR notation
+    std_cidr = """Standard IP access list BRANCH-NET
+    10 permit 10.10.1.0/24 (1 match)
+"""
+    sc = parse_access_lists(std_cidr, "ios")
+    assert len(sc) == 1 and sc[0]["entries"][0]["src"] == "10.10.1.0/24"
+    m_sc_hit = evaluate_acl_match({"proto": "ip", "src_ip": "10.10.1.42", "dst_ip": "8.8.8.8"}, sc)
+    assert m_sc_hit["seq"] == 10 and m_sc_hit["action"] == "permit"
+    m_sc_miss = evaluate_acl_match({"proto": "ip", "src_ip": "192.168.1.1", "dst_ip": "8.8.8.8"}, sc)
+    assert m_sc_miss["seq"] is None and m_sc_miss["action"] == "deny"
+
+    print(json.dumps({"selftest": "PASS", "cases": 10}))
 
 
 def main():

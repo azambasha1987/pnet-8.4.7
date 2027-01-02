@@ -1,7 +1,14 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	"eve-pnet/internal/auth"
 )
 
 func TestResolveOSHint(t *testing.T) {
@@ -69,5 +76,104 @@ func TestIOSLoggingHostLine(t *testing.T) {
 	rev := pushedNodeRevert{HostIP: "192.168.1.23", Port: 45143}
 	if got := "no " + iosLoggingHostLine(rev.HostIP, rev.Port); got != "no logging host 192.168.1.23 transport udp port 45143" {
 		t.Fatalf("revert line = %q", got)
+	}
+}
+
+func TestACLSyslogSessionStopConcurrentWait(t *testing.T) {
+	origHook := runConsoleBatchHook
+	defer func() { runConsoleBatchHook = origHook }()
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var calls int
+	runConsoleBatchHook = func(srv *server, ctx context.Context, addr, osHint string, cmds []string, configMode bool) (map[string]string, error) {
+		calls++
+		if calls == 1 {
+			close(started)
+			<-release
+		}
+		return nil, errors.New("mock revert error")
+	}
+
+	ss := &aclSyslogSession{
+		stopDone: make(chan struct{}),
+		active:   true,
+		pushed: []pushedNodeRevert{
+			{NodeID: "1", NodeName: "R1", Addr: "127.0.0.1:32769", OSHint: "ios", HostIP: "192.168.1.10", Port: 514},
+		},
+	}
+	srv := &server{}
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		ss.stop(srv)
+	}()
+
+	<-started
+	secondReturned := make(chan []string, 1)
+	go func() {
+		ss.stop(srv)
+		ss.mu.Lock()
+		warns := append([]string(nil), ss.revertWarns...)
+		ss.mu.Unlock()
+		secondReturned <- warns
+	}()
+
+	select {
+	case warns := <-secondReturned:
+		t.Fatalf("concurrent stop() returned before revert completed: warns=%v", warns)
+	case <-time.After(60 * time.Millisecond):
+	}
+
+	close(release)
+	wg.Wait()
+	warns := <-secondReturned
+	if len(warns) != 1 || !strings.Contains(warns[0], "auto-revert failed") {
+		t.Fatalf("expected second stop() caller to observe revert_warnings, got %v", warns)
+	}
+}
+
+func TestResolveNodeConsoleAddrSatelliteHostsTable(t *testing.T) {
+	origSQL := sqliteQueryFn
+	defer func() { sqliteQueryFn = origSQL }()
+
+	srv := &server{}
+	sess := &auth.LabSession{Session: 5}
+
+	// Satellite host_id=2 resolves via hosts.host_ip instead of falling back to 127.0.0.1.
+	sqliteQueryFn = func(ctx context.Context, dbPath, q string) (string, error) {
+		if strings.Contains(q, "FROM node_sessions") {
+			return "32777|2", nil
+		}
+		if strings.Contains(q, "FROM hosts") && strings.Contains(q, "host_id=2") {
+			return "192.168.1.18", nil
+		}
+		return "", errors.New("unexpected query: " + q)
+	}
+	addr, err := srv.resolveNodeConsoleAddr(context.Background(), sess, auth.NodeSummary{}, "1")
+	if err != nil || addr != "192.168.1.18:32777" {
+		t.Fatalf("expected 192.168.1.18:32777, got %q err=%v", addr, err)
+	}
+
+	// Missing satellite host IP returns error rather than wrong 127.0.0.1.
+	sqliteQueryFn = func(ctx context.Context, dbPath, q string) (string, error) {
+		if strings.Contains(q, "FROM node_sessions") {
+			return "32777|3", nil
+		}
+		return "", errors.New("not found")
+	}
+	if got, err := srv.resolveNodeConsoleAddr(context.Background(), sess, auth.NodeSummary{}, "1"); err == nil {
+		t.Fatalf("expected error when satellite host IP missing, got %q", got)
+	}
+
+	// Master host_id=1 uses 127.0.0.1.
+	sqliteQueryFn = func(ctx context.Context, dbPath, q string) (string, error) {
+		return "32769|1", nil
+	}
+	addr, err = srv.resolveNodeConsoleAddr(context.Background(), sess, auth.NodeSummary{}, "1")
+	if err != nil || addr != "127.0.0.1:32769" {
+		t.Fatalf("expected 127.0.0.1:32769, got %q err=%v", addr, err)
 	}
 }

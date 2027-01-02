@@ -1,6 +1,7 @@
 package clirunner
 
 import (
+	"bytes"
 	"context"
 	"net"
 	"strings"
@@ -334,5 +335,101 @@ func TestConfigModeBatchEnterDoPrefixAndMultiLineExit(t *testing.T) {
 				t.Fatal("timed out waiting for fake console transcript")
 			}
 		})
+	}
+}
+
+func TestExecViaConsoleMuxStripsAndRefusesTelnetIAC(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+
+	var sawRefusal []byte
+	refusalCh := make(chan []byte, 1)
+	go func() {
+		c, aerr := ln.Accept()
+		if aerr != nil {
+			return
+		}
+		defer c.Close()
+		// Send Telnet IAC WILL ECHO + IAC DO NAWS + banner prompt.
+		_, _ = c.Write(append([]byte{0xff, 251, 1, 0xff, 253, 31}, []byte("R1# ")...))
+		buf := make([]byte, 2048)
+		var all []byte
+		for {
+			_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
+			n, rerr := c.Read(buf)
+			if n > 0 {
+				all = append(all, buf[:n]...)
+				if bytes.Contains(all, []byte("show version\r")) {
+					_, _ = c.Write([]byte{0xff, 251, 3})
+					_, _ = c.Write([]byte("show version\r\nCisco IOS\r\nR1# "))
+					break
+				}
+			}
+			if rerr != nil {
+				break
+			}
+		}
+		refusalCh <- all
+	}()
+
+	cm := consolemux.NewManager(nil, nil)
+	defer cm.CloseAll()
+	mgr := NewManager(cm, nil)
+	job, err := mgr.Submit(Request{
+		SessionID: "1",
+		NodeID:    "1",
+		Target:    ln.Addr().String(),
+		Driver:    "ios",
+		Commands:  []string{"show version"},
+		TimeoutS:  5,
+	})
+	if err != nil {
+		t.Fatalf("submit: %v", err)
+	}
+	done, ok := mgr.Wait(context.Background(), job.ID)
+	if !ok || done.Status != "completed" || len(done.Results) != 1 {
+		t.Fatalf("unexpected job: ok=%v job=%+v", ok, done)
+	}
+	if strings.Contains(done.Results[0].Raw, "\xff") || !strings.Contains(done.Results[0].Raw, "Cisco IOS") {
+		t.Fatalf("expected clean output without IAC bytes, got %q", done.Results[0].Raw)
+	}
+	select {
+	case sawRefusal = <-refusalCh:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for IAC refusal bytes")
+	}
+	wantDontEcho := []byte{0xff, 254, 1}
+	wantWontNaws := []byte{0xff, 252, 31}
+	if !bytes.Contains(sawRefusal, wantDontEcho) || !bytes.Contains(sawRefusal, wantWontNaws) {
+		t.Fatalf("expected DONT ECHO and WONT NAWS replies, got %x", sawRefusal)
+	}
+}
+
+func TestIACFilterSplitAcrossChunks(t *testing.T) {
+	var f iacFilter
+	// Split 3-byte WILL ECHO (0xff 0xfb 0x01) + SB..SE (0xff 0xfa 0x18 0x00 0xff 0xf0) + DO NAWS (0xff 0xfd 0x1f) across chunks.
+	chunks := [][]byte{
+		{'O', 'K', 0xff},
+		{251},
+		{1, '!', 0xff, 250, 24},
+		{0, 0xff},
+		{240, 0xff, 253},
+		{31, 'X'},
+	}
+	var cleanAll, repAll []byte
+	for _, ch := range chunks {
+		cl, rep := f.Process(ch)
+		cleanAll = append(cleanAll, cl...)
+		repAll = append(repAll, rep...)
+	}
+	if string(cleanAll) != "OK!X" {
+		t.Fatalf("expected clean output %q, got %q (%x)", "OK!X", string(cleanAll), cleanAll)
+	}
+	wantRep := []byte{0xff, 254, 1, 0xff, 252, 31}
+	if !bytes.Equal(repAll, wantRep) {
+		t.Fatalf("expected IAC refusal %x, got %x", wantRep, repAll)
 	}
 }

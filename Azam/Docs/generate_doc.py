@@ -369,8 +369,8 @@ cd /opt/pnet-8.4.7""")
     add_paragraph(doc, "Sanitize any Windows CRLF line endings and enforce executable permissions across all shell/Python scripts and helpers:")
     add_code_block(doc, 
 r"""cd /opt/pnet-8.4.7
-find . -maxdepth 5 -type f \( -name '*.sh' -o -name '*.py' -o -name 'pnet-qemu-wrapper' -o -name 'pnet-docker-wrapper' -o -name 'pnet-nsenter-wrapper' -o -name 'pnet-rrsync' -o -name 'pnet-azam-selfheal' -o -name 'eve-pnet-selfheal' -o -name 'eve-pnet-qemu-mac-hook' \) -exec sed -i 's/\r$//' {} +
-find . -maxdepth 5 -type f \( -name '*.sh' -o -name '*.py' -o -name 'pnet-qemu-wrapper' -o -name 'pnet-docker-wrapper' -o -name 'pnet-nsenter-wrapper' -o -name 'pnet-rrsync' -o -name 'pnet-azam-selfheal' -o -name 'eve-pnet-selfheal' -o -name 'eve-pnet-qemu-mac-hook' \) -exec chmod +x {} +""")
+find . -maxdepth 5 -type f \( -name '*.sh' -o -name '*.py' -o -name 'pnet-qemu-wrapper' -o -name 'pnet-docker-wrapper' -o -name 'pnet-nsenter-wrapper' -o -name 'pnet-iol-wrapper' -o -name 'pnet-rrsync' -o -name 'pnet-azam-selfheal' -o -name 'eve-pnet-selfheal' -o -name 'eve-pnet-qemu-mac-hook' -o -name 'eve-pnet-relay-fw' \) -exec sed -i 's/\r$//' {} +
+find . -maxdepth 5 -type f \( -name '*.sh' -o -name '*.py' -o -name 'pnet-qemu-wrapper' -o -name 'pnet-docker-wrapper' -o -name 'pnet-nsenter-wrapper' -o -name 'pnet-iol-wrapper' -o -name 'pnet-rrsync' -o -name 'pnet-azam-selfheal' -o -name 'eve-pnet-selfheal' -o -name 'eve-pnet-qemu-mac-hook' -o -name 'eve-pnet-relay-fw' \) -exec chmod +x {} +""")
 
     add_heading_2(doc, "Step 3: Run the Master Production Installer")
     add_paragraph(doc, "Execute the production installation script on the Master host (reboots automatically on completion; supported flags: --no-reboot, --unsigned-dev-bundle, --force-reinstall):")
@@ -456,8 +456,8 @@ cd /opt/pnet-8.4.7""")
     add_heading_2(doc, "Step 2: Enforce Permissions & Sanitize Line Endings")
     add_code_block(doc, 
 r"""cd /opt/pnet-8.4.7
-find . -maxdepth 5 -type f \( -name '*.sh' -o -name '*.py' -o -name 'pnet-qemu-wrapper' -o -name 'pnet-docker-wrapper' -o -name 'pnet-nsenter-wrapper' -o -name 'pnet-rrsync' -o -name 'pnet-azam-selfheal' -o -name 'eve-pnet-selfheal' -o -name 'eve-pnet-qemu-mac-hook' \) -exec sed -i 's/\r$//' {} +
-find . -maxdepth 5 -type f \( -name '*.sh' -o -name '*.py' -o -name 'pnet-qemu-wrapper' -o -name 'pnet-docker-wrapper' -o -name 'pnet-nsenter-wrapper' -o -name 'pnet-rrsync' -o -name 'pnet-azam-selfheal' -o -name 'eve-pnet-selfheal' -o -name 'eve-pnet-qemu-mac-hook' \) -exec chmod +x {} +""")
+find . -maxdepth 5 -type f \( -name '*.sh' -o -name '*.py' -o -name 'pnet-qemu-wrapper' -o -name 'pnet-docker-wrapper' -o -name 'pnet-nsenter-wrapper' -o -name 'pnet-iol-wrapper' -o -name 'pnet-rrsync' -o -name 'pnet-azam-selfheal' -o -name 'eve-pnet-selfheal' -o -name 'eve-pnet-qemu-mac-hook' -o -name 'eve-pnet-relay-fw' \) -exec sed -i 's/\r$//' {} +
+find . -maxdepth 5 -type f \( -name '*.sh' -o -name '*.py' -o -name 'pnet-qemu-wrapper' -o -name 'pnet-docker-wrapper' -o -name 'pnet-nsenter-wrapper' -o -name 'pnet-iol-wrapper' -o -name 'pnet-rrsync' -o -name 'pnet-azam-selfheal' -o -name 'eve-pnet-selfheal' -o -name 'eve-pnet-qemu-mac-hook' -o -name 'eve-pnet-relay-fw' \) -exec chmod +x {} +""")
 
     add_heading_2(doc, "Step 3: Run Satellite Production Installer (--no-reboot)")
     add_paragraph(doc, 

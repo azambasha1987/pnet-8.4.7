@@ -217,7 +217,10 @@ def add_callout(doc, title, text, bg="EBF3FB", border_color="4682B4"):
     p_sp.paragraph_format.space_after = Pt(2)
 
 def add_data_table(doc, headers, rows, col_widths=None):
-    tbl = doc.add_table(rows=len(rows) + 1, cols=len(headers))
+    if not headers:
+        return
+    num_cols = len(headers)
+    tbl = doc.add_table(rows=len(rows) + 1, cols=num_cols)
     tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
     
     # Header Row
@@ -239,7 +242,12 @@ def add_data_table(doc, headers, rows, col_widths=None):
     # Data Rows
     for r_idx, row_data in enumerate(rows):
         bg_col = 'FFFFFF' if r_idx % 2 == 0 else 'F8FAFC'
-        for c_idx, val in enumerate(row_data):
+        norm_row = list(row_data[:num_cols])
+        if len(row_data) > num_cols:
+            norm_row[-1] = " | ".join(str(x) for x in [norm_row[-1], *row_data[num_cols:]])
+        while len(norm_row) < num_cols:
+            norm_row.append("")
+        for c_idx, val in enumerate(norm_row):
             cell = tbl.cell(r_idx + 1, c_idx)
             set_cell_shading(cell, bg_col)
             set_cell_margins(cell, top=60, bottom=60, left=100, right=100)
@@ -281,6 +289,14 @@ def _clean_md(text):
     return text.replace('**', '').replace('`', '')
 
 
+def _split_md_table_row(t_line):
+    inner = t_line[1:] if t_line.startswith('|') else t_line
+    if inner.endswith('|') and not inner.endswith('\\|'):
+        inner = inner[:-1]
+    raw_cols = re.split(r'(?<!\\)\|', inner)
+    return [_clean_md(c.replace('\\|', '|').strip()) for c in raw_cols]
+
+
 def _render_inline_md_blocks(doc, lines, table_col_widths=None):
     """Render arbitrary markdown subsection headings, tables, lists, paragraphs, and code fences."""
     in_code = False
@@ -318,8 +334,7 @@ def _render_inline_md_blocks(doc, lines, table_col_widths=None):
             while idx < len(lines) and lines[idx].strip().startswith('|'):
                 t_line = lines[idx].strip()
                 if not re.match(r'^\|[\s:-]+\|$', t_line) and not re.match(r'^\|(?:\s*:?-+:?\s*\|)+$', t_line):
-                    cols = [_clean_md(c.strip()) for c in t_line.strip('|').split('|')]
-                    tbl_rows.append(cols)
+                    tbl_rows.append(_split_md_table_row(t_line))
                 idx += 1
             if len(tbl_rows) >= 2:
                 widths = table_col_widths if (table_col_widths and len(table_col_widths) == len(tbl_rows[0])) else None
@@ -358,6 +373,33 @@ def _render_inline_md_blocks(doc, lines, table_col_widths=None):
 
     if code_buf:
         add_code_block(doc, "\n".join(code_buf))
+
+
+def _split_md_sections(md_text):
+    """Split Markdown on `^## ` headings while ignoring lines inside fenced ``` code blocks."""
+    intro_lines = []
+    sections = []
+    cur_title = None
+    cur_lines = None
+    in_code = False
+
+    for line in md_text.splitlines():
+        if line.strip().startswith('```'):
+            in_code = not in_code
+        if not in_code and line.startswith('## '):
+            if cur_title is not None:
+                sections.append((cur_title, cur_lines))
+            cur_title = line[3:].strip()
+            cur_lines = []
+            continue
+        if cur_lines is None:
+            intro_lines.append(line)
+        else:
+            cur_lines.append(line)
+
+    if cur_title is not None:
+        sections.append((cur_title, cur_lines))
+    return intro_lines, sections
 
 
 def parse_markdown_to_docx(md_path, docx_path):
@@ -399,20 +441,27 @@ def parse_markdown_to_docx(md_path, docx_path):
         "Author: Azam Basha (AzamLabs) | Prepared For: Upstream Core Development Team | Date: January 2027",
         bg="F1F5F9", border_color="1B365D")
 
-    sections = re.split(r'(?m)^## ', md_text)
+    raw_intro, sections = _split_md_sections(md_text)
 
-    if sections:
-        intro_lines = [ln for ln in sections[0].splitlines() if not ln.strip().startswith('#')]
+    intro_lines = []
+    intro_in_code = False
+    for ln in raw_intro:
+        if ln.strip().startswith('```'):
+            intro_in_code = not intro_in_code
+            intro_lines.append(ln)
+            continue
+        if not intro_in_code and ln.strip().startswith('#'):
+            continue
+        intro_lines.append(ln)
+    if intro_lines:
         _render_inline_md_blocks(doc, intro_lines)
 
-    for sec_content in sections[1:]:
-        lines = sec_content.splitlines()
-        if not lines:
+    for sec_title, sec_lines in sections:
+        if not sec_title and not sec_lines:
             continue
-        sec_title = lines[0].strip()
         add_heading_1(doc, _clean_md(sec_title))
         col_w = [1.8, 1.2, 0.9, 1.1, 2.0] if 'Verification Matrix' in sec_title else None
-        _render_inline_md_blocks(doc, lines[1:], table_col_widths=col_w)
+        _render_inline_md_blocks(doc, sec_lines, table_col_widths=col_w)
 
     doc.save(docx_path)
     print(f"Successfully generated clean Word Report at: {docx_path}")

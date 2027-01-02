@@ -11,13 +11,16 @@ import ssl
 import urllib.request
 
 
-def api_call(base_url, token, method, path, body=None, verify=True):
+def api_call(base_url, token, method, path, body=None, verify=True, raw_body=None, expect_json=True):
     url = base_url.rstrip("/") + path
-    headers = {"Accept": "application/json"}
+    headers = {"Accept": "application/json" if expect_json else "*/*"}
     if token:
         headers["Authorization"] = "Bearer %s" % token
     data = None
-    if body is not None:
+    if raw_body is not None:
+        data = raw_body.encode("utf-8") if isinstance(raw_body, str) else raw_body
+        headers["Content-Type"] = "application/x-yaml"
+    elif body is not None:
         data = json.dumps(body).encode("utf-8")
         headers["Content-Type"] = "application/json"
     ctx = None
@@ -30,5 +33,8 @@ def api_call(base_url, token, method, path, body=None, verify=True):
         raw = resp.read()
         if not raw:
             return None
-        parsed = json.loads(raw.decode("utf-8", errors="replace"))
+        txt = raw.decode("utf-8", errors="replace")
+        if not expect_json:
+            return txt
+        parsed = json.loads(txt)
         return parsed.get("data", parsed) if isinstance(parsed, dict) else parsed

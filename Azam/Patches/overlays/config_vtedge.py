@@ -174,7 +174,7 @@ def config_get(handler):
             print('ERROR: error waiting for "#" prompt.')
             node_quit(handler)
             return False
-        config += handler.before.decode()
+        config += handler.before.decode('utf-8', errors='replace')
         if k == 0:
             handler.send(' ')
         else:
@@ -329,7 +329,7 @@ def running_get(handler):
         print('ERROR: error waiting for "#" prompt.')
         node_quit(handler)
         return False
-    prompt = prompt_of(handler.before.decode())
+    prompt = prompt_of(handler.before.decode('utf-8', errors='replace'))
     handler.sendline('show running-config')
     try:
         handler.expect_exact('\n' + prompt, timeout = longtimeout)
@@ -337,7 +337,7 @@ def running_get(handler):
         print('ERROR: error waiting for the "%s" prompt.' %(prompt))
         node_quit(handler)
         return False
-    config = clean_output(handler.before.decode(), 'show running-config')
+    config = clean_output(handler.before.decode('utf-8', errors='replace'), 'show running-config')
     if config == '':
         print('ERROR: the running config is empty.')
         return False
@@ -379,7 +379,7 @@ def running_put(handler, config):
         print('ERROR: error waiting for the commit to end.')
         node_quit(handler)
         return False
-    answer = handler.before.decode()
+    answer = handler.before.decode('utf-8', errors='replace')
     failed = re.search(r'Aborted|% ?Error|Failed', answer) is not None
     if failed:
         print('ERROR: the commit failed:')
@@ -400,6 +400,17 @@ def running_put(handler, config):
             node_quit(handler)
             return False
     return not failed
+
+def unlock(filename):
+    # Remove the lock file
+    if not filename:
+        return
+    lock = '%s/.lock' %(os.path.dirname(filename))
+    if os.path.exists(lock):
+        try:
+            os.remove(lock)
+        except OSError:
+            pass
 
 def usage():
     print('Usage: %s <standard options>' %(sys.argv[0]));
@@ -544,16 +555,12 @@ def main(action, filename, port):
         print(type(e))  # the exception instance
         print(e.args)   # arguments stored in .args
         print(e)        # __str__ allows args to be printed directly,
-        if filename:
-            _lk = '%s/.lock' % (os.path.dirname(filename))
-            if os.path.exists(_lk):
-                try:
-                    os.remove(_lk)
-                except OSError:
-                    pass
         if handler is not None:
             node_quit(handler)
         sys.exit(1)
+    finally:
+        if action == 'put' and filename:
+            unlock(filename)
 
 if __name__ == "__main__":
     action = None
@@ -620,13 +627,17 @@ if __name__ == "__main__":
         # Waiting for the child process to end
         time.sleep(1)
 
-    if p.is_alive():
-        # Timeout occurred
+    timedout = p.is_alive()
+    if timedout:
         print('ERROR: timeout occurred.')
         p.terminate()
-        sys.exit(127)
+        p.join(5)
 
-    if p.exitcode != 0:
+    if action == 'put':
+        # Configured or not, the node is not being configured any more
+        unlock(filename)
+
+    if timedout or p.exitcode != 0:
         sys.exit(127)
 
     sys.exit(0)

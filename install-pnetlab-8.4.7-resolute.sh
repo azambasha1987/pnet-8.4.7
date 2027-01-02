@@ -139,7 +139,7 @@ render_screen() {
     local size cols last=
     [ -n "$SCREEN_BIN" ] || return 0
     # The terminal's own size: tput falls back to 80 when stdout is a pipe.
-    size=$(stty size </dev/tty 2>/dev/null)
+    size=$(stty size </dev/tty 2>/dev/null) || size=''
     cols=${size#* }
     case "$cols" in ''|*[!0-9]*) cols=80 ;; esac
     # A resize makes the terminal re-wrap the frame already on screen, which a
@@ -721,7 +721,7 @@ ensure_floor_kernel() {
     else
         warn "could not install linux-generic (see $LOG)"
     fi
-    newest=$(ls /boot/vmlinuz-*-generic 2>/dev/null | sed 's#^/boot/vmlinuz-##; s#-generic$##' | sort -V | tail -n1)
+    newest=$(ls /boot/vmlinuz-*-generic 2>/dev/null | sed 's#^/boot/vmlinuz-##; s#-generic$##' | sort -V | tail -n1 || true)
     if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$KERNEL_SECURITY_FLOOR" "$newest" | sort -V | head -n1)" = "$KERNEL_SECURITY_FLOOR" ]; then
         log "Kernel: the next boot uses $newest-generic (the newest installed)"
     else
@@ -1056,17 +1056,34 @@ if have docker; then
     mkdir -p "$DS_DEST"
     if ls "$DS_DEST"/pnet-*.tar.gz >/dev/null 2>&1; then
         log "    loading node docker images from $DS_DEST in parallel ..."
+        _ds_resume_spinner=0
+        if [ "${IS_TTY:-0}" -eq 1 ] && [ -n "${SPINNER_PID:-}" ]; then
+            stop_spinner
+            _ds_resume_spinner=1
+        fi
         _ds_pids=()
         for _img in "$DS_DEST"/pnet-*.tar.gz; do
             [ -f "$_img" ] || continue
             ( if docker load -i "$_img" >>"$LOG" 2>&1; then
-                  log "    docker load OK: $(basename "$_img")"
+                  printf '[%s]     docker load OK: %s\n' "$(date '+%H:%M:%S')" "$(basename "$_img")" >> "$LOG"
               else
-                  warn "    docker load FAILED: $_img"
+                  printf '[%s] WARNING:     docker load FAILED: %s\n' "$(date '+%H:%M:%S')" "$_img" >> "$LOG"
+                  exit 1
               fi ) &
             _ds_pids+=($!)
         done
-        for _p in "${_ds_pids[@]}"; do wait "$_p" || true; done
+        _ds_failed=0
+        for _p in "${_ds_pids[@]}"; do
+            if ! wait "$_p"; then
+                _ds_failed=$((_ds_failed + 1))
+            fi
+        done
+        if [ "$_ds_resume_spinner" -eq 1 ]; then
+            start_spinner
+        fi
+        if [ "$_ds_failed" -gt 0 ]; then
+            warn "    $_ds_failed docker load(s) from $DS_DEST failed (see $LOG)"
+        fi
         log "    parallel docker load complete"
     fi
 
@@ -1349,7 +1366,7 @@ fi
 #      already writes it that way);
 #   2) cap networking.service's start timeout so any residual stall is bounded, not 5 min.
 log "Hardening networking against the pre-wizard ifup hang..."
-sed -i 's#service udhcpd restart#systemctl --no-block restart udhcpd#g' /etc/network/interfaces 2>/dev/null
+[ ! -f /etc/network/interfaces ] || sed -i 's#service udhcpd restart#systemctl --no-block restart udhcpd#g' /etc/network/interfaces 2>/dev/null || true
 mkdir -p /etc/systemd/system/networking.service.d
 cat > /etc/systemd/system/networking.service.d/10-timeout.conf <<'NETTMO'
 # Bound ifupdown's start time. Healthy (post-wizard) boots finish in <1s; this only caps a
@@ -1369,7 +1386,7 @@ systemctl daemon-reload >> "$LOG" 2>&1 || true
 #   - a systemd oneshot (pnetlab-ovfstartup.service) running /opt/ovf/ovfstartup.sh every boot.
 # Effective after the post-install reboot (NIC renames to eth0 + ifupdown brings the bridges up).
 log "Wiring OVF-on-boot (systemd ovfstartup + bridges; net.ifnames=0)..."
-if ! grep -q 'net.ifnames=0' /etc/default/grub 2>/dev/null; then
+if [ -f /etc/default/grub ] && ! grep -q 'net.ifnames=0' /etc/default/grub 2>/dev/null; then
     sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="/GRUB_CMDLINE_LINUX_DEFAULT="net.ifnames=0 /' /etc/default/grub
     sed -i 's/^GRUB_CMDLINE_LINUX="/GRUB_CMDLINE_LINUX="net.ifnames=0 /' /etc/default/grub
 fi
@@ -1593,6 +1610,7 @@ mv -f /etc/netplan/*.yaml /etc/netplan.disabled/ 2>/dev/null || true
 # Make the handoff DURABLE: tell cloud-init to stop managing the network, otherwise it regenerates
 # /etc/netplan/50-cloud-init.yaml on the next boot and fights ifupdown for eth0 (the pnet0 bridge
 # port). With this, ifupdown is the single, deterministic owner across reboots (matches real PNetLab).
+mkdir -p /etc/cloud/cloud.cfg.d
 cat > /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg <<'CICFG'
 network: {config: disabled}
 CICFG

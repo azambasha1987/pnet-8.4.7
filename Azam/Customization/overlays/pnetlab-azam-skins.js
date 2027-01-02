@@ -232,10 +232,28 @@
     return '';
   }
 
-  var persistSeq = 0;
+  var persistSeqByKey = { skin: 0, login_layout: 0, login_halo: 0 };
   function persistServerPrefs(payload, onSuccess, onError) {
     if (typeof root.fetch !== 'function') return Promise.resolve(false);
-    var mySeq = ++persistSeq;
+    var payloadKeys = ['skin', 'login_layout', 'login_halo'].filter(function (k) {
+      return Object.prototype.hasOwnProperty.call(payload, k);
+    });
+    var mySeqs = {};
+    for (var i = 0; i < payloadKeys.length; i++) {
+      var pk = payloadKeys[i];
+      persistSeqByKey[pk] = (persistSeqByKey[pk] || 0) + 1;
+      mySeqs[pk] = persistSeqByKey[pk];
+    }
+    function isKeyLatest(k) {
+      return Object.prototype.hasOwnProperty.call(mySeqs, k) && mySeqs[k] === persistSeqByKey[k];
+    }
+    function anyLatest() {
+      if (!payloadKeys.length) return true;
+      for (var j = 0; j < payloadKeys.length; j++) {
+        if (isKeyLatest(payloadKeys[j])) return true;
+      }
+      return false;
+    }
     return root.fetch('/api/ext/studio-skin', {
       method: 'POST',
       credentials: 'same-origin',
@@ -243,13 +261,13 @@
       body: JSON.stringify(payload)
     }).then(function (resp) {
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
-      if (mySeq !== persistSeq) return false;
-      if (Object.prototype.hasOwnProperty.call(payload, 'skin')) {
+      if (!anyLatest()) return false;
+      if (isKeyLatest('skin')) {
         var nextSkin = payload.skin === 'none' ? '' : (payload.skin || '');
         try { root.localStorage.setItem(SERVER_SYNC_KEY, nextSkin); } catch (e) {}
         setMetaTag('azam-default-skin', nextSkin);
       }
-      if (Object.prototype.hasOwnProperty.call(payload, 'login_layout')) {
+      if (isKeyLatest('login_layout')) {
         var nextLay = payload.login_layout;
         try {
           root.localStorage.setItem(LAYOUT_SERVER_KEY, nextLay);
@@ -257,7 +275,7 @@
         } catch (e2) {}
         setMetaTag('azam-login-layout', nextLay);
       }
-      if (Object.prototype.hasOwnProperty.call(payload, 'login_halo')) {
+      if (isKeyLatest('login_halo')) {
         var nextHalo = payload.login_halo;
         try {
           root.localStorage.setItem(HALO_SERVER_KEY, nextHalo);
@@ -268,7 +286,7 @@
       if (typeof onSuccess === 'function') onSuccess();
       return true;
     }).catch(function (err) {
-      if (mySeq !== persistSeq) return false;
+      if (!anyLatest()) return false;
       if (typeof onError === 'function') onError(err);
       return false;
     });
@@ -331,14 +349,20 @@
   // Sync across tabs without polling
   root.addEventListener('storage', function (e) {
     if (e.key === STORAGE_KEY || e.key === null) {
-      applySkinToRoot(getActiveSkin());
+      var activeAfter = getActiveSkin();
+      applySkinToRoot(activeAfter);
       syncThemeCards();
+      if (document.body && document.body.classList.contains('azam-login-active') && !activeAfter) {
+        root.location.reload();
+        return;
+      }
     }
     if (e.key === LAYOUT_KEY || e.key === HALO_KEY || e.key === null) {
       var prevLay = document.documentElement ? document.documentElement.getAttribute('data-azam-login-layout') : '';
-      applyLoginAttrs(getLoginLayout(), getLoginHalo());
+      var nextLay = getLoginLayout();
+      applyLoginAttrs(nextLay, getLoginHalo());
       syncLoginLayoutPicker();
-      if (document.getElementById('login-form') && e.key === LAYOUT_KEY && prevLay !== getLoginLayout()) {
+      if (document.getElementById('login-form') && (e.key === LAYOUT_KEY || e.key === null) && prevLay !== nextLay) {
         root.location.reload();
       }
     }
@@ -476,9 +500,11 @@
       paneH.className = 'azam-lp-title';
       paneH.textContent = 'Sign in to Workspace';
       pane.appendChild(paneH);
+      var card = form.closest('.login-card');
       var defAcc = document.getElementById('default-account');
-      if (defAcc) pane.appendChild(defAcc);
-      pane.appendChild(form);
+      if (defAcc && (!card || !card.contains(defAcc))) pane.appendChild(defAcc);
+      if (card) pane.appendChild(card);
+      else pane.appendChild(form);
 
       deck.appendChild(hero);
       deck.appendChild(pane);
@@ -846,6 +872,41 @@
 
     themeCard.parentElement.insertBefore(box, themeCard.nextSibling);
     syncLoginLayoutPicker();
+
+    if (typeof root.fetch === 'function') {
+      var seqLayoutAtMount = persistSeqByKey.login_layout;
+      var seqHaloAtMount = persistSeqByKey.login_halo;
+      root.fetch('/api/ext/studio-skin', { credentials: 'same-origin' })
+        .then(function (resp) {
+          if (!resp.ok) return null;
+          return resp.json();
+        })
+        .then(function (json) {
+          if (!json || typeof json !== 'object') return;
+          var d = (json.data && typeof json.data === 'object') ? json.data : json;
+          var srvLayout = typeof d.login_layout === 'string' && isValidLoginLayout(d.login_layout) ? d.login_layout : '';
+          var srvHalo = typeof d.login_halo === 'string' && isValidLoginHalo(d.login_halo) ? d.login_halo : '';
+          if (srvLayout && persistSeqByKey.login_layout === seqLayoutAtMount) {
+            try {
+              root.localStorage.setItem(LAYOUT_SERVER_KEY, srvLayout);
+              root.localStorage.setItem(LAYOUT_KEY, srvLayout);
+            } catch (e) {}
+            setMetaTag('azam-login-layout', srvLayout);
+          }
+          if (srvHalo && persistSeqByKey.login_halo === seqHaloAtMount) {
+            try {
+              root.localStorage.setItem(HALO_SERVER_KEY, srvHalo);
+              root.localStorage.setItem(HALO_KEY, srvHalo);
+            } catch (e2) {}
+            setMetaTag('azam-login-halo', srvHalo);
+          }
+          if (srvLayout || srvHalo) {
+            applyLoginAttrs(getLoginLayout(), getLoginHalo());
+            syncLoginLayoutPicker();
+          }
+        })
+        .catch(function () {});
+    }
   }
 
   function mountSystemThemes() {

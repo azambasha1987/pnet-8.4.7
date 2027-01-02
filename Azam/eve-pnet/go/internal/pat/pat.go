@@ -1026,7 +1026,7 @@ func RequiredScope(method, p string) string {
 			return "labs:write"
 		}
 		return "labs:read"
-	case strings.HasPrefix(lp, "/mcp/"):
+	case lp == "/mcp" || strings.HasPrefix(lp, "/mcp/"):
 		return "sessions:exec"
 	default:
 		if isWrite {

@@ -60,22 +60,42 @@ func (r *labResource) Configure(_ context.Context, req resource.ConfigureRequest
 	}
 	r.client = c
 }
+func labImportPath(format, path string) string {
+	q := url.Values{}
+	if format != "" {
+		q.Set("format", format)
+	}
+	q.Set("save", "1")
+	if path != "" {
+		q.Set("path", path)
+	}
+	return "/api/v2/labs/import?" + q.Encode()
+}
+
+func labContentType(format string) string {
+	if format == "unl" || format == "xml" {
+		return "application/xml"
+	}
+	return "application/x-yaml"
+}
+
 func (r *labResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan labModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	out, err := r.client.DoJSON(ctx, "POST", "/api/v2/labs/import", map[string]any{
-		"spec": plan.Spec.ValueString(), "format": plan.Format.ValueString(), "save": true, "path": plan.Path.ValueString(),
-	})
+	txt, err := r.client.DoText(ctx, "POST", labImportPath(plan.Format.ValueString(), plan.Path.ValueString()), plan.Spec.ValueString(), labContentType(plan.Format.ValueString()))
 	if err != nil {
 		resp.Diagnostics.AddError("Lab import failed", err.Error())
 		return
 	}
-	if d, ok := out["data"].(map[string]any); ok {
-		if id, ok := d["id"].(string); ok && id != "" {
-			plan.ID = types.StringValue(id)
+	var out map[string]any
+	if err := json.Unmarshal([]byte(txt), &out); err == nil {
+		if d, ok := out["data"].(map[string]any); ok {
+			if id, ok := d["id"].(string); ok && id != "" {
+				plan.ID = types.StringValue(id)
+			}
 		}
 	}
 	if plan.ID.IsNull() || plan.ID.ValueString() == "" {
@@ -89,7 +109,7 @@ func (r *labResource) Read(ctx context.Context, req resource.ReadRequest, resp *
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if _, err := r.client.DoJSON(ctx, "GET", "/api/v2/labs/"+url.PathEscape(state.ID.ValueString())+"/export?format=pnet-yaml&path="+url.QueryEscape(state.Path.ValueString()), nil); err != nil {
+	if _, err := r.client.DoText(ctx, "GET", "/api/v2/labs/"+url.PathEscape(state.ID.ValueString())+"/export?format=pnet-yaml&path="+url.QueryEscape(state.Path.ValueString()), "", ""); err != nil {
 		resp.Diagnostics.AddError("Lab read failed", err.Error())
 		return
 	}
@@ -101,11 +121,18 @@ func (r *labResource) Update(ctx context.Context, req resource.UpdateRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if _, err := r.client.DoJSON(ctx, "POST", "/api/v2/labs/import", map[string]any{
-		"spec": plan.Spec.ValueString(), "format": plan.Format.ValueString(), "save": true, "path": plan.Path.ValueString(),
-	}); err != nil {
+	txt, err := r.client.DoText(ctx, "POST", labImportPath(plan.Format.ValueString(), plan.Path.ValueString()), plan.Spec.ValueString(), labContentType(plan.Format.ValueString()))
+	if err != nil {
 		resp.Diagnostics.AddError("Lab update failed", err.Error())
 		return
+	}
+	var out map[string]any
+	if err := json.Unmarshal([]byte(txt), &out); err == nil {
+		if d, ok := out["data"].(map[string]any); ok {
+			if id, ok := d["id"].(string); ok && id != "" {
+				plan.ID = types.StringValue(id)
+			}
+		}
 	}
 	if plan.ID.IsNull() || plan.ID.ValueString() == "" {
 		plan.ID = plan.Path
@@ -167,7 +194,7 @@ func (r *linkConditionResource) apply(ctx context.Context, m *linkConditionModel
 	if !m.LossPct.IsNull() && !m.LossPct.IsUnknown() {
 		body["loss_pct"] = m.LossPct.ValueFloat64()
 	}
-	_, err := r.client.DoJSON(ctx, "PUT", "/api/v2/sessions/"+m.SessionID.ValueString()+"/links/"+m.LinkID.ValueString()+"/condition", body)
+	_, err := r.client.DoJSON(ctx, "PUT", "/api/v2/sessions/"+url.PathEscape(m.SessionID.ValueString())+"/links/"+url.PathEscape(m.LinkID.ValueString())+"/condition", body)
 	m.ID = types.StringValue(m.SessionID.ValueString() + ":" + m.LinkID.ValueString())
 	return err
 }
@@ -189,7 +216,7 @@ func (r *linkConditionResource) Read(ctx context.Context, req resource.ReadReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if _, err := r.client.DoJSON(ctx, "GET", "/api/v2/sessions/"+m.SessionID.ValueString()+"/links/"+m.LinkID.ValueString()+"/condition", nil); err != nil {
+	if _, err := r.client.DoJSON(ctx, "GET", "/api/v2/sessions/"+url.PathEscape(m.SessionID.ValueString())+"/links/"+url.PathEscape(m.LinkID.ValueString())+"/condition", nil); err != nil {
 		resp.Diagnostics.AddError("Read link condition failed", err.Error())
 		return
 	}
@@ -213,7 +240,7 @@ func (r *linkConditionResource) Delete(ctx context.Context, req resource.DeleteR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	_, _ = r.client.DoJSON(ctx, "PATCH", "/api/v2/sessions/"+m.SessionID.ValueString()+"/links/"+m.LinkID.ValueString()+"/condition", map[string]any{"enabled": false})
+	_, _ = r.client.DoJSON(ctx, "PATCH", "/api/v2/sessions/"+url.PathEscape(m.SessionID.ValueString())+"/links/"+url.PathEscape(m.LinkID.ValueString())+"/condition", map[string]any{"enabled": false})
 }
 
 // --- pnetlab_staging ---
@@ -322,7 +349,7 @@ func (r *wirelessModelResource) put(ctx context.Context, m *wirelessRFModel) err
 	if err := json.Unmarshal([]byte(m.ModelJSON.ValueString()), &payload); err != nil {
 		return err
 	}
-	_, err := r.client.DoJSON(ctx, "PUT", "/api/v2/wireless/path-loss-model/"+m.SessionID.ValueString(), payload)
+	_, err := r.client.DoJSON(ctx, "PUT", "/api/v2/wireless/path-loss-model/"+url.PathEscape(m.SessionID.ValueString()), payload)
 	m.ID = m.SessionID
 	return err
 }
@@ -344,7 +371,7 @@ func (r *wirelessModelResource) Read(ctx context.Context, req resource.ReadReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if _, err := r.client.DoJSON(ctx, "GET", "/api/v2/wireless/path-loss-model/"+m.SessionID.ValueString(), nil); err != nil {
+	if _, err := r.client.DoJSON(ctx, "GET", "/api/v2/wireless/path-loss-model/"+url.PathEscape(m.SessionID.ValueString()), nil); err != nil {
 		resp.Diagnostics.AddError("Read wireless model failed", err.Error())
 		return
 	}
@@ -404,7 +431,7 @@ func (r *wirelessObstacleResource) Configure(_ context.Context, req resource.Con
 	}
 }
 func (r *wirelessObstacleResource) upsert(ctx context.Context, m *wirelessObstacleModel, remove bool) error {
-	path := "/api/v2/wireless/path-loss-model/" + m.SessionID.ValueString()
+	path := "/api/v2/wireless/path-loss-model/" + url.PathEscape(m.SessionID.ValueString())
 	cur, err := r.client.DoJSON(ctx, "GET", path, nil)
 	if err != nil {
 		return err
@@ -671,7 +698,7 @@ func (r *truthPollerResource) put(ctx context.Context, m *truthPollerModel) erro
 	if !m.Target.IsNull() && m.Target.ValueString() != "" {
 		body["target"] = m.Target.ValueString()
 	}
-	_, err := r.client.DoJSON(ctx, "PUT", "/api/v2/wireless/truth/"+m.SessionID.ValueString()+"/poller", body)
+	_, err := r.client.DoJSON(ctx, "PUT", "/api/v2/wireless/truth/"+url.PathEscape(m.SessionID.ValueString())+"/poller", body)
 	m.ID = types.StringValue(m.SessionID.ValueString() + ":" + m.NodeID.ValueString())
 	return err
 }
@@ -693,7 +720,7 @@ func (r *truthPollerResource) Read(ctx context.Context, req resource.ReadRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if _, err := r.client.DoJSON(ctx, "GET", "/api/v2/wireless/truth/"+m.SessionID.ValueString()+"/poller", nil); err != nil {
+	if _, err := r.client.DoJSON(ctx, "GET", "/api/v2/wireless/truth/"+url.PathEscape(m.SessionID.ValueString())+"/poller", nil); err != nil {
 		resp.Diagnostics.AddError("Read truth poller failed", err.Error())
 		return
 	}
@@ -717,7 +744,7 @@ func (r *truthPollerResource) Delete(ctx context.Context, req resource.DeleteReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	_, _ = r.client.DoJSON(ctx, "PUT", "/api/v2/wireless/truth/"+m.SessionID.ValueString()+"/poller", map[string]any{
+	_, _ = r.client.DoJSON(ctx, "PUT", "/api/v2/wireless/truth/"+url.PathEscape(m.SessionID.ValueString())+"/poller", map[string]any{
 		"node_id": m.NodeID.ValueString(), "enabled": false,
 	})
 }

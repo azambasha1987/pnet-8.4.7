@@ -2,11 +2,52 @@ package mcpext
 
 import (
 	"encoding/json"
+	"fmt"
+	"os"
+	"sort"
 	"strings"
 
+	"eve-pnet/internal/common"
+	"eve-pnet/internal/netem"
 	"eve-pnet/internal/pcapctl"
 	"eve-pnet/internal/wirelessctl"
 )
+
+// sysClassNetDir is overridable in unit tests.
+var sysClassNetDir = "/sys/class/net"
+
+// resolveWirelessCaptureIface prefers real mon*/wlan* capture interfaces (<=15 chars)
+// and falls back to bounded "vunl<sid>_wifi" only when <=15 chars (Linux IFNAMSIZ).
+func resolveWirelessCaptureIface(sid string) (string, error) {
+	if entries, err := os.ReadDir(sysClassNetDir); err == nil {
+		var mons, wlans []string
+		for _, e := range entries {
+			name := e.Name()
+			if netem.ValidateIface(name) != nil {
+				continue
+			}
+			switch {
+			case strings.HasPrefix(name, "mon"):
+				mons = append(mons, name)
+			case strings.HasPrefix(name, "wlan"):
+				wlans = append(wlans, name)
+			}
+		}
+		if len(mons) > 0 {
+			sort.Strings(mons)
+			return mons[0], nil
+		}
+		if len(wlans) > 0 {
+			sort.Strings(wlans)
+			return wlans[0], nil
+		}
+	}
+	cand := "vunl" + strings.TrimSpace(sid) + "_wifi"
+	if len(cand) <= 15 && netem.ValidateIface(cand) == nil {
+		return cand, nil
+	}
+	return "", fmt.Errorf("no valid <=15-char wireless capture interface for session %q", sid)
+}
 
 // ToolDef defines one additive MCP tool exposed seamlessly on /mcp/.
 type ToolDef struct {
@@ -102,9 +143,24 @@ func CallTool(st *wirelessctl.Store, pcapMgr *pcapctl.Manager, name string, rawA
 		if pcapMgr == nil {
 			return map[string]any{"ok": false, "error": "pcap manager unavailable", "session_id": sid}, true
 		}
-		iface := str("iface")
-		if iface == "" {
-			iface = "vunl" + sid + "_wifi"
+		if !common.ValidNodeID(sid) {
+			return map[string]any{"ok": false, "error": "invalid session_id", "session_id": sid}, true
+		}
+		_, hasIface := args["iface"]
+		iface := strings.TrimSpace(str("iface"))
+		if hasIface {
+			if iface == "" {
+				return map[string]any{"ok": false, "error": "iface cannot be empty", "session_id": sid}, true
+			}
+			if err := netem.ValidateIface(iface); err != nil {
+				return map[string]any{"ok": false, "error": err.Error(), "session_id": sid}, true
+			}
+		} else {
+			var rerr error
+			iface, rerr = resolveWirelessCaptureIface(sid)
+			if rerr != nil {
+				return map[string]any{"ok": false, "error": rerr.Error(), "session_id": sid}, true
+			}
 		}
 		maxPkts := int(num("max_packets"))
 		maxTimeS := int(num("max_time_s"))
@@ -116,6 +172,9 @@ func CallTool(st *wirelessctl.Store, pcapMgr *pcapctl.Manager, name string, rawA
 	case "wireless_stop_pcap":
 		if pcapMgr == nil {
 			return map[string]any{"ok": false, "error": "pcap manager unavailable", "session_id": sid}, true
+		}
+		if !common.ValidNodeID(sid) {
+			return map[string]any{"ok": false, "error": "invalid session_id", "session_id": sid}, true
 		}
 		cs, ok := pcapMgr.Stop(sid, "wifi")
 		if !ok {

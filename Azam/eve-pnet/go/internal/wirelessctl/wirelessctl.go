@@ -1,6 +1,7 @@
 package wirelessctl
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -459,7 +460,7 @@ func NewStore(dataDir string, snoopStore *snoop.Store) *Store {
 	}
 	wdir := filepath.Join(dataDir, "wireless")
 	_ = os.MkdirAll(wdir, 0o750)
-	return &Store{
+	st := &Store{
 		dir:        wdir,
 		models:     make(map[string]Model),
 		positions:  make(map[string]map[string]Pos),
@@ -473,6 +474,20 @@ func NewStore(dataDir string, snoopStore *snoop.Store) *Store {
 		lastRSSI:   make(map[string]map[string]float64),
 		Snoop:      snoopStore,
 	}
+	if matches, err := filepath.Glob(filepath.Join(wdir, "scenario_*.rftrace.json")); err == nil {
+		sort.Strings(matches)
+		for _, fp := range matches {
+			var sc Scenario
+			if common.ReadJSONFile(fp, &sc) == nil && sc.ID != "" && sc.SessionID != "" {
+				if st.scenarios[sc.SessionID] == nil {
+					st.scenarios[sc.SessionID] = make(map[string]*Scenario)
+				}
+				cp := sc
+				st.scenarios[sc.SessionID][sc.ID] = &cp
+			}
+		}
+	}
+	return st
 }
 
 func (s *Store) modelPath(key string) (string, error) {
@@ -828,11 +843,81 @@ func (s *Store) ReplayScenario(sid, scenarioID string, speed float64) error {
 	if _, err := s.SetModel(sid, sc.InitialRF); err != nil {
 		return err
 	}
+	var prevOffset int64
 	for _, ev := range sc.Events {
-		if ev.Type == "move" && ev.Extra != nil {
-			x, _ := ev.Extra["left"].(float64)
-			y, _ := ev.Extra["top"].(float64)
-			s.MoveNode(sid, ev.NodeID, Pos{X: x, Y: y})
+		deltaMs := ev.OffsetMs - prevOffset
+		if deltaMs > 0 {
+			sleepDur := time.Duration(float64(deltaMs)/speed) * time.Millisecond
+			if sleepDur > 10*time.Second {
+				sleepDur = 10 * time.Second
+			}
+			if sleepDur > 0 {
+				time.Sleep(sleepDur)
+			}
+		}
+		if ev.OffsetMs > prevOffset {
+			prevOffset = ev.OffsetMs
+		}
+		switch ev.Type {
+		case "move":
+			if ev.Extra != nil {
+				x, _ := ev.Extra["left"].(float64)
+				y, _ := ev.Extra["top"].(float64)
+				s.MoveNode(sid, ev.NodeID, Pos{X: x, Y: y})
+			}
+		case "wall_update":
+			if ev.Extra != nil {
+				cur := s.GetModel(sid)
+				updated := false
+				if rawObs, ok := ev.Extra["obstacles"]; ok {
+					if b, err := json.Marshal(rawObs); err == nil {
+						var obs []Obstacle
+						if json.Unmarshal(b, &obs) == nil {
+							cur.Obstacles = obs
+							updated = true
+						}
+					}
+				} else if rawOb, ok := ev.Extra["obstacle"]; ok {
+					if b, err := json.Marshal(rawOb); err == nil {
+						var ob Obstacle
+						if json.Unmarshal(b, &ob) == nil && ob.ID != "" {
+							replaced := false
+							for i := range cur.Obstacles {
+								if cur.Obstacles[i].ID == ob.ID {
+									cur.Obstacles[i] = ob
+									replaced = true
+									break
+								}
+							}
+							if !replaced {
+								cur.Obstacles = append(cur.Obstacles, ob)
+							}
+							updated = true
+						}
+					}
+				}
+				if updated {
+					_, _ = s.SetModel(sid, cur)
+					s.evaluateRoaming(sid)
+				}
+			}
+		case "model_update":
+			if ev.Extra != nil {
+				if rawM, ok := ev.Extra["model"]; ok {
+					if b, err := json.Marshal(rawM); err == nil {
+						var m Model
+						if json.Unmarshal(b, &m) == nil {
+							_, _ = s.SetModel(sid, m)
+							s.evaluateRoaming(sid)
+						}
+					}
+				} else if cw, ok := ev.Extra["channel_width_mhz"].(float64); ok && cw > 0 {
+					cur := s.GetModel(sid)
+					cur.ChannelWidthMHz = int(cw)
+					_, _ = s.SetModel(sid, cur)
+					s.evaluateRoaming(sid)
+				}
+			}
 		}
 	}
 	return nil

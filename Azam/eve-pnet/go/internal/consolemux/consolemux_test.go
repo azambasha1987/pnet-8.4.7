@@ -165,3 +165,52 @@ func TestConcurrentCloseAndCollidingSubscriberIDs(t *testing.T) {
 	close(stopWrite)
 	wg.Wait()
 }
+
+func TestConcurrentCloseAllDuringActiveReadLoopNoPanic(t *testing.T) {
+	ctx := context.Background()
+	for round := 0; round < 60; round++ {
+		c1, c2 := net.Pipe()
+		mgr := NewManager(func(ctx context.Context, key string) (io.ReadWriteCloser, error) {
+			return c1, nil
+		}, nil)
+
+		s1, err := mgr.Subscribe(ctx, "node:race", "c1", false)
+		if err != nil {
+			t.Fatalf("round %d sub1: %v", round, err)
+		}
+		s2, err := mgr.Subscribe(ctx, "node:race", "c2", false)
+		if err != nil {
+			t.Fatalf("round %d sub2: %v", round, err)
+		}
+
+		stopW := make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			payload := []byte("serial-data-stream\r\n")
+			for {
+				select {
+				case <-stopW:
+					return
+				default:
+					_ = c2.SetWriteDeadline(time.Now().Add(20 * time.Millisecond))
+					if _, werr := c2.Write(payload); werr != nil {
+						return
+					}
+				}
+			}
+		}()
+
+		// Concurrently close bus and individual subscribers while readLoop is delivering chunks.
+		go mgr.CloseAll()
+		go s1.Close()
+		go s2.Close()
+
+		time.Sleep(time.Millisecond)
+		close(stopW)
+		_ = c2.Close()
+		wg.Wait()
+		mgr.CloseAll()
+	}
+}

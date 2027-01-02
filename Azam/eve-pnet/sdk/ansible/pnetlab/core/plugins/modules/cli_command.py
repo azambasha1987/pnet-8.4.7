@@ -80,6 +80,8 @@ result:
   type: raw
 """
 
+import urllib.parse
+
 try:
     from ansible.module_utils.basic import AnsibleModule
 except ImportError:
@@ -93,11 +95,20 @@ except ImportError:
 
 def execute(params):
     run_async = bool(params.get("async_mode", params.get("async", False)))
+    driver = params.get("driver") or params.get("vendor", "auto")
+    payload = {
+        "commands": params["commands"],
+        "driver": driver,
+        "mode": params.get("mode", "exec"),
+        "parse": params.get("parse", "none"),
+        "async": run_async,
+    }
     return run_module_spec(
         params,
         "POST",
-        "/api/v2/sessions/%s/nodes/%s/cli" % (params["session_id"], params["node_id"]),
-        {"commands": params["commands"], "vendor": params.get("vendor", "auto"), "async": run_async},
+        "/api/v2/sessions/%s/nodes/%s/cli"
+        % (urllib.parse.quote(str(params["session_id"]), safe=""), urllib.parse.quote(str(params["node_id"]), safe="")),
+        payload,
     )
 
 
@@ -109,7 +120,9 @@ def main():
         session_id=dict(type="str", required=True),
         node_id=dict(type="str", required=True),
         commands=dict(type="list", elements="str", required=True),
-        vendor=dict(type="str", required=False, default="auto"),
+        vendor=dict(type="str", required=False, default="auto", aliases=["driver"]),
+        mode=dict(type="str", required=False, default="exec"),
+        parse=dict(type="str", required=False, default="none"),
         async_mode=dict(type="bool", required=False, default=False, aliases=["async"]),
     )
     module = AnsibleModule(argument_spec=argument_spec, supports_check_mode=False)

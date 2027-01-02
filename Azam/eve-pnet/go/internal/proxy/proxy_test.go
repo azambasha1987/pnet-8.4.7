@@ -622,3 +622,84 @@ func TestProxyMCPMergeWithUpstream5701(t *testing.T) {
 		t.Fatalf("expected 502 when upstream down for native call, got %d", fbCallRec.Code)
 	}
 }
+
+func TestProxyInjectsLoginPrefsMetaOnMainAndLogin(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, `<html><head><title>PNetLab</title></head><body><div>OK</div></body></html>`)
+	}))
+	defer up.Close()
+
+	prx, err := New(up.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prx.SetStudioPrefs(true, "obsidian-linear", "split-hero", "spin")
+
+	for _, p := range []string{"/login/", "/main", "/main/"} {
+		req := httptest.NewRequest(http.MethodGet, "https://192.168.1.23"+p, nil)
+		rec := httptest.NewRecorder()
+		prx.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status=%d", p, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, `<meta name="azam-login-layout" content="split-hero">`) {
+			t.Fatalf("%s: missing azam-login-layout meta: %s", p, body)
+		}
+		if !strings.Contains(body, `<meta name="azam-login-halo" content="spin">`) {
+			t.Fatalf("%s: missing azam-login-halo meta: %s", p, body)
+		}
+	}
+}
+
+func TestWebSocketSpliceHalfCloseStallDoesNotHang(t *testing.T) {
+	origGrace := wsHalfCloseGrace
+	wsHalfCloseGrace = 60 * time.Millisecond
+	defer func() { wsHalfCloseGrace = origGrace }()
+
+	upLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer upLn.Close()
+
+	go func() {
+		conn, err := upLn.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		buf := make([]byte, 512)
+		_, _ = conn.Read(buf)
+		_, _ = io.WriteString(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+		// Upstream immediately closes after upgrade, while client stays open and silent.
+	}()
+
+	prx, err := New("http://"+upLn.Addr().String(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	front := httptest.NewServer(prx)
+	defer front.Close()
+
+	rawConn, err := net.Dial("tcp", strings.TrimPrefix(front.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rawConn.Close()
+
+	_, _ = io.WriteString(rawConn, "GET /telnet/ HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n")
+	resp := make([]byte, 512)
+	_, err = rawConn.Read(resp)
+	if err != nil {
+		t.Fatalf("read upgrade: %v", err)
+	}
+	// Hold rawConn open without closing write side; server's spliceWebSocket must still tear down after grace.
+	_ = rawConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	drain := make([]byte, 64)
+	_, rerr := rawConn.Read(drain)
+	if rerr == nil {
+		t.Fatal("expected EOF/close after half-close grace")
+	}
+}

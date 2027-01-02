@@ -242,6 +242,8 @@ func (h *Handler) StudioPrefs() (bool, string, string, string) {
 
 const labsRoot = "/opt/unetlab/labs"
 
+var wsHalfCloseGrace = 5 * time.Second
+
 func validateLabTargetPath(raw string) string {
 	cand := strings.TrimSpace(raw)
 	if cand == "" || strings.ContainsAny(cand, "\x00\\") {
@@ -1138,7 +1140,7 @@ func (h *Handler) modifyResponse(resp *http.Response) error {
 		if injSkin {
 			explicit, skin, loginLayout, loginHalo := h.StudioPrefs()
 			modified = InjectStudioSkinMeta(modified, explicit, skin)
-			if reqPath == "/login" || strings.HasPrefix(reqPath, "/login/") {
+			if reqPath == "/login" || strings.HasPrefix(reqPath, "/login/") || reqPath == "/main" || strings.HasPrefix(reqPath, "/main/") {
 				modified = InjectLoginPrefsMeta(modified, loginLayout, loginHalo)
 			}
 		}
@@ -1360,8 +1362,18 @@ func (h *Handler) spliceWebSocket(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var closeOnce sync.Once
+	forceClose := func() {
+		closeOnce.Do(func() {
+			_ = upConn.Close()
+			_ = clientConn.Close()
+		})
+	}
+	defer forceClose()
+
 	var wg sync.WaitGroup
 	wg.Add(2)
+	firstDone := make(chan struct{}, 2)
 	type closeWriter interface {
 		CloseWrite() error
 	}
@@ -1375,10 +1387,33 @@ func (h *Handler) spliceWebSocket(w http.ResponseWriter, r *http.Request) {
 		} else {
 			_ = dst.Close()
 		}
+		if wsHalfCloseGrace > 0 {
+			_ = dst.SetReadDeadline(time.Now().Add(wsHalfCloseGrace))
+		}
+		select {
+		case firstDone <- struct{}{}:
+		default:
+		}
 	}
 	go splice(upConn, clientConn)
 	go splice(clientConn, upConn)
-	wg.Wait()
-	_ = upConn.Close()
-	_ = clientConn.Close()
+
+	allDone := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(allDone)
+	}()
+	<-firstDone
+	grace := wsHalfCloseGrace
+	if grace <= 0 {
+		grace = 50 * time.Millisecond
+	}
+	t := time.NewTimer(grace + 250*time.Millisecond)
+	select {
+	case <-allDone:
+		t.Stop()
+	case <-t.C:
+		forceClose()
+		<-allDone
+	}
 }

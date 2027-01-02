@@ -30,7 +30,7 @@ def wait_for_condition(
 def wait_for_job(client: object, job_id: str, timeout_s: float = 120.0, interval_s: float = 0.5):
     def _poll():
         st = client.get_job(job_id)  # type: ignore[attr-defined]
-        if st.state in ("succeeded", "completed", "failed", "canceled", "cancelled", "error"):
+        if st.state in ("succeeded", "completed", "failed", "canceled", "cancelled", "error", "interrupted"):
             return st
         return None
 

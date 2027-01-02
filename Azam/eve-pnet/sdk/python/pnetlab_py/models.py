@@ -36,12 +36,47 @@ class JobStatus:
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "JobStatus":
+        results = d.get("results")
+        output_val = d.get("output")
+        if output_val is None:
+            if isinstance(results, list):
+                raw_lines = [
+                    str(r.get("raw"))
+                    for r in results
+                    if isinstance(r, dict) and r.get("raw") not in (None, "")
+                ]
+                output = "\n".join(raw_lines)
+            else:
+                output = ""
+        else:
+            output = str(output_val)
+
+        parsed = d.get("parsed")
+        if parsed is None and isinstance(results, list):
+            parsed_items = [
+                r["parsed"]
+                for r in results
+                if isinstance(r, dict) and r.get("parsed") is not None
+            ]
+            if len(parsed_items) == 1:
+                parsed = parsed_items[0]
+            elif parsed_items:
+                parsed = parsed_items
+
+        error = str(d.get("error") or "")
+        if not error and isinstance(results, list):
+            for r in results:
+                if isinstance(r, dict) and r.get("error"):
+                    error = str(r["error"])
+                    break
+
+        state = str(d.get("status") or d.get("state") or "queued")
         return cls(
             id=str(d.get("id", "")),
-            state=str(d.get("state", "queued")),
-            output=str(d.get("output", "")),
-            parsed=d.get("parsed"),
-            error=str(d.get("error", "")),
+            state=state,
+            output=output,
+            parsed=parsed,
+            error=error,
         )
 
 

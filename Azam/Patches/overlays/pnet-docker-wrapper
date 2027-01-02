@@ -77,9 +77,15 @@ for ((i=SUBCMD_IDX+1; i<TOTAL; i++)); do
             continue
         fi
         case "$ARG" in
-            -u|--user|-u=*|--user=*|-u[0-9A-Za-z_]*) HAS_USER=1 ;;
+            -u|--user) HAS_USER=1; EXPECT_U_VAL=1 ;;
+            -u=*|--user=*|-u[0-9A-Za-z_]*) HAS_USER=1 ;;
             -w|--workdir|-e|--env|--env-file|--detach-keys) EXPECT_U_VAL=1 ;;
-            --) IN_EXEC_CMD=1 ;;
+            --)
+                if [ $((i + 1)) -lt "$TOTAL" ]; then
+                    i=$((i + 1))
+                    IN_EXEC_CMD=1
+                fi
+                ;;
             -*) ;;
             *) IN_EXEC_CMD=1 ;;
         esac

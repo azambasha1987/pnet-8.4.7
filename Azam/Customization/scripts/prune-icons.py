@@ -101,23 +101,29 @@ def collect_protected_refs(root="/", candidate_names=None):
                     if ic:
                         mark(ic, f"lab:{fn}")
 
-    # 2. All YAML templates
+    # 2. All YAML templates (recursively across /opt/unetlab/html/templates/**, e.g. templates/device/*.yml)
+    seen_tpl_files = set()
     for td_rel in ("/opt/unetlab/html/templates/intel", "/opt/unetlab/html/templates/amd", "/opt/unetlab/html/templates"):
         td = _rp(root, td_rel)
         if not os.path.isdir(td):
             continue
-        for fn in os.listdir(td):
-            if not fn.endswith(".yml"):
-                continue
-            fp = os.path.join(td, fn)
-            if not os.path.isfile(fp):
-                continue
-            try:
-                txt = open(fp, "r", encoding="utf-8", errors="ignore").read()
-            except Exception:
-                continue
-            for m in re.finditer(r'^\s*icon\s*:\s*["\']?([^"\'\r\n#]+)', txt, re.M):
-                mark(m.group(1), f"tpl:{fn}")
+        for dp, _, files in os.walk(td):
+            for fn in files:
+                if not fn.endswith(".yml"):
+                    continue
+                fp = os.path.join(dp, fn)
+                if not os.path.isfile(fp):
+                    continue
+                rfp = os.path.realpath(fp)
+                if rfp in seen_tpl_files:
+                    continue
+                seen_tpl_files.add(rfp)
+                try:
+                    txt = open(fp, "r", encoding="utf-8", errors="ignore").read()
+                except Exception:
+                    continue
+                for m in re.finditer(r'^\s*icon\s*:\s*["\']?([^"\'\r\n#]+)', txt, re.M):
+                    mark(m.group(1), f"tpl:{fn}")
 
     # 3. Exact JSON string matches (pnetlab-template-icons.json & ishare2/devices.json)
     for json_rel in (
@@ -142,7 +148,7 @@ def collect_protected_refs(root="/", candidate_names=None):
         _rp(root, "/opt/unetlab/html/themes/default/islands/js/labs-workspace*.js"),
         _rp(root, "/opt/unetlab/html/assets-common/js/pnetlab-azam-skins.js"),
     ]
-    quoted_re = re.compile(r'["\']([^"\'/\\]+\.(?:png|svg|jpg|jpeg|gif|webp))["\']', re.I)
+    quoted_re = re.compile(r'["\'](?:[^"\'\\]*/)?([^"\'/\\]+\.(?:png|svg|jpg|jpeg|gif|webp))["\']', re.I)
     for pat in js_globs:
         for fp in glob.glob(pat):
             if fp.endswith(".orig") or not os.path.isfile(fp):

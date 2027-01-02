@@ -211,7 +211,7 @@ def config_get(handler):
             print('ERROR: error waiting for "#" prompt.')
             node_quit(handler)
             return False
-        config += handler.before.decode()
+        config += handler.before.decode('utf-8', errors='replace')
         if k == 0:
             handler.send(' ')   # next page
         else:

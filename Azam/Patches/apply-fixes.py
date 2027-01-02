@@ -665,14 +665,21 @@ def _is_satellite_role():
 
 
 def _is_pnet_extd_reverse_proxy():
-    """Return True when eve-pnet's local pnet-extd TLS reverse proxy is active."""
+    """Return True when eve-pnet's local pnet-extd TLS reverse proxy is configured or active."""
     if os.name != "posix" or not os.path.isfile("/etc/systemd/system/pnet-extd.service"):
         return False
-    try:
-        r = subprocess.run(["systemctl", "is-active", "--quiet", "pnet-extd"], timeout=5)
-        return r.returncode == 0
-    except Exception:
+    if os.path.isfile("/etc/eve-pnet/satellite.mode"):
         return False
+    if os.path.isfile("/etc/systemd/system/pnetlab-webd.socket.d/override.conf"):
+        return True
+    for verb in ("is-enabled", "is-active"):
+        try:
+            r = subprocess.run(["systemctl", verb, "--quiet", "pnet-extd"], timeout=5)
+            if r.returncode == 0:
+                return True
+        except Exception:
+            pass
+    return False
 
 
 def _reconcile_web_ingress(dry_run=False, check_mode=False):
@@ -1169,6 +1176,8 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
                 if check_mode or dry_run:
                     drifted_overlays.append(ov_name)
                 else:
+                    if os.path.isfile(dst_ov) and not os.path.exists(dst_ov + ".orig"):
+                        shutil.copy2(dst_ov, dst_ov + ".orig")
                     shutil.copy2(src_ov, dst_ov + f".tmp.{os.getpid()}")
                     os.chmod(dst_ov + f".tmp.{os.getpid()}", 0o755)
                     os.replace(dst_ov + f".tmp.{os.getpid()}", dst_ov)
@@ -1777,6 +1786,7 @@ def rollback(host_only=False):
     if os.path.isdir("/opt/unetlab"):
         host_origs = [
             "/opt/ovf/ovfstartup.sh",
+            "/opt/ovf/ovfconfig.sh",
             "/etc/logrotate.d/unetlab",
             "/opt/unetlab/scripts/pnet-satellite-join",
             "/opt/unetlab/scripts/fix_iol_nvram.sh",
@@ -1796,6 +1806,13 @@ def rollback(host_only=False):
             "/opt/unetlab/config_scripts/prep_xrd.sh",
             "/opt/unetlab/html/ishare2/devices.json",
         ]
+        for cfg_orig in sorted(
+            glob.glob("/opt/unetlab/config_scripts/config_*.py.orig")
+            + glob.glob("/opt/unetlab/config_scripts/wrconf_*.py.orig")
+        ):
+            cfg_target = cfg_orig[:-5]
+            if cfg_target not in host_origs:
+                host_origs.append(cfg_target)
         for drop_p in (
             "/etc/systemd/system/pnetlab-netcfg-firstboot.service.d/99-after-pnetlab-ovfstartup.conf",
             "/etc/systemd/system/pnet-token-janitor.service.d/99-no-skip-http-tokens.conf",

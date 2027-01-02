@@ -3,6 +3,7 @@ package wirelessctl
 import (
 	"math"
 	"testing"
+	"time"
 )
 
 func TestPhysicsWallsWidthNoiseAndRFTraceReplay(t *testing.T) {
@@ -106,5 +107,42 @@ func TestDeterministicShadowFading(t *testing.T) {
 	base, _, _ := ComputeRSSI(m, "ap1", Pos{100, 100}, Pos{220, 100}, true)
 	if r1 == base {
 		t.Fatalf("expected shadow fading offset to adjust RSSI from baseline %v", base)
+	}
+}
+
+func TestScenariosReloadFromDiskAndReplayPacing(t *testing.T) {
+	dataDir := t.TempDir()
+	st1 := NewStore(dataDir, nil)
+	m := DefaultModel()
+	m.PerNodeOverrides["1"] = NodeOverride{Role: "ap", TxDBM: 20}
+	m.PerNodeOverrides["2"] = NodeOverride{Role: "client"}
+	if _, err := st1.SetModel("15", m); err != nil {
+		t.Fatal(err)
+	}
+	st1.MoveNode("15", "1", Pos{0, 0})
+	sc := st1.StartRecording("15", "timed-walk")
+	st1.MoveNode("15", "2", Pos{50, 0})
+	time.Sleep(45 * time.Millisecond)
+	st1.MoveNode("15", "2", Pos{250, 0})
+	stopped, err := st1.StopRecording("15")
+	if err != nil || stopped.ID != sc.ID || len(stopped.Events) < 2 {
+		t.Fatalf("StopRecording: err=%v sc=%+v", err, stopped)
+	}
+
+	// Simulate restart: NewStore against the same dataDir must reload saved scenarios.
+	st2 := NewStore(dataDir, nil)
+	list := st2.ListScenarios("15")
+	if len(list) != 1 || list[0].ID != stopped.ID {
+		t.Fatalf("expected reloaded scenario %s, got %+v", stopped.ID, list)
+	}
+
+	// Replay at speed=0.5 should take at least ~60ms (45ms / 0.5 = 90ms).
+	start := time.Now()
+	if err := st2.ReplayScenario("15", stopped.ID, 0.5); err != nil {
+		t.Fatalf("ReplayScenario after reload: %v", err)
+	}
+	elapsed := time.Since(start)
+	if elapsed < 50*time.Millisecond {
+		t.Fatalf("expected paced replay >=50ms at speed=0.5, took %v", elapsed)
 	}
 }

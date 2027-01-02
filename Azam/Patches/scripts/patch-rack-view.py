@@ -72,6 +72,11 @@ def _backup(path):
         log(f"Created backup: {bak}", "BACKUP")
 
 
+def _read_text(path):
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
 def _rp(root, abs_path):
     if root == "/":
         return abs_path
@@ -84,7 +89,7 @@ def patch_rack_chunk(root="/", dry_run=False, check_mode=False):
         p for p in glob.glob(_rp(root, "/opt/unetlab/html/themes/*/islands/js/chunk.*.js"))
         if os.path.isfile(p) and not p.endswith((".orig", ".tmp", ".bak"))
     )
-    target_chunks = [p for p in chunks if '"pnq-rack-panel"' in open(p, "r", encoding="utf-8", errors="replace").read()]
+    target_chunks = [p for p in chunks if '"pnq-rack-panel"' in _read_text(p)]
     if not target_chunks:
         return True
 
@@ -208,7 +213,7 @@ def patch_frontend_enhancements(root="/", dry_run=False, check_mode=False):
     for tdir in theme_dirs:
         theme = os.path.basename(tdir)
         dst_js = os.path.join(tdir, "js", "pnetlab-rack-view-enhancements.js")
-        js_ok = os.path.isfile(dst_js) and open(dst_js, "r", encoding="utf-8", errors="replace").read() == src_js
+        js_ok = os.path.isfile(dst_js) and _read_text(dst_js) == src_js
         if not js_ok:
             if check_mode:
                 log(f"{theme}: pnetlab-rack-view-enhancements.js out of date (--check failed).", "WARN")
@@ -229,7 +234,7 @@ def patch_frontend_enhancements(root="/", dry_run=False, check_mode=False):
             rk_chunks = sorted(
                 p for p in glob.glob(os.path.join(tdir, "islands", "js", "chunk.*.js"))
                 if os.path.isfile(p) and not p.endswith((".orig", ".tmp", ".bak"))
-                and '"pnq-rack-panel"' in open(p, "r", encoding="utf-8", errors="replace").read()
+                and '"pnq-rack-panel"' in _read_text(p)
             )
             css_file = os.path.join(tdir, "css", "pnetlab-topology-overlay.css")
             css_ver = _file_ver(css_file) if os.path.isfile(css_file) else enh_ver
@@ -254,7 +259,7 @@ def patch_frontend_enhancements(root="/", dry_run=False, check_mode=False):
                         if os.path.isfile(p) and not p.endswith((".orig", ".tmp", ".bak"))
                     )
                     for ls_p in ls_files:
-                        ls_txt = open(ls_p, "r", encoding="utf-8", errors="replace").read()
+                        ls_txt = _read_text(ls_p)
                         ls_new = re.sub(
                             rf'(\./{re.escape(cfile)})(?:\?v=[^"\'\s<>)]+)?',
                             rf'\1?v={cver}',
@@ -579,16 +584,81 @@ def patch_racklayout(root="/", dry_run=False, check_mode=False):
 
 def rollback(root="/", dry_run=False):
     n = 0
+    # Collect Rack View chunk basenames before restoring chunks so we only scrub Rack View ?v= in lab-shell.*.js
+    rk_chunk_names = set()
+    for ch_p in sorted(glob.glob(_rp(root, "/opt/unetlab/html/themes/*/islands/js/chunk.*.js*"))):
+        base = os.path.basename(ch_p)
+        if base.endswith(".orig"):
+            base = base[:-5]
+        if base.endswith((".tmp", ".bak")):
+            continue
+        if '"pnq-rack-panel"' in _read_text(ch_p):
+            rk_chunk_names.add(base)
+
+    # Scrub ?v=azam-... from Rack View ./chunk.*.js imports in lab-shell.*.js and remove orphaned .orig
+    for tdir in sorted(glob.glob(_rp(root, "/opt/unetlab/html/themes/*"))):
+        if not os.path.isdir(tdir):
+            continue
+        idx_p = os.path.join(tdir, "index.html")
+        ls_changed = {}
+        for ls_p in sorted(glob.glob(os.path.join(tdir, "islands", "js", "lab-shell.*.js"))):
+            if not os.path.isfile(ls_p) or ls_p.endswith((".orig", ".tmp", ".bak")):
+                continue
+            ls_txt = _read_text(ls_p)
+            ls_new = ls_txt
+            if rk_chunk_names:
+                for cfile in sorted(rk_chunk_names):
+                    ls_new = re.sub(
+                        rf'(\./{re.escape(cfile)})\?v=azam-[0-9a-f]{{8}}',
+                        r'\1',
+                        ls_new,
+                    )
+            else:
+                ls_new = re.sub(
+                    r'(\./chunk\.[^"\'\s<>?)]+\.js)\?v=azam-[0-9a-f]{8}',
+                    r'\1',
+                    ls_new,
+                )
+            if ls_new != ls_txt:
+                if dry_run:
+                    log(f"Would scrub Rack View chunk ?v= from {ls_p}", "INFO")
+                else:
+                    st_mode = (os.stat(ls_p).st_mode & 0o777) or 0o644
+                    _atomic_write_text(ls_p, ls_new, mode=st_mode)
+                    ls_changed[os.path.basename(ls_p)] = _file_ver(ls_p)
+                    log(f"Scrubbed Rack View chunk ?v= from {ls_p}", "FIXED")
+                n += 1
+            ls_orig = ls_p + ".orig"
+            if os.path.isfile(ls_orig):
+                if dry_run:
+                    log(f"Would remove orphaned {ls_orig}", "INFO")
+                else:
+                    os.remove(ls_orig)
+                    log(f"Removed orphaned {ls_orig}", "FIXED")
+                n += 1
+
+        if os.path.isfile(idx_p) and ls_changed and not dry_run:
+            idx_txt = _read_text(idx_p)
+            idx_new = idx_txt
+            for ls_name, ls_ver in ls_changed.items():
+                idx_new = re.sub(
+                    rf'({re.escape(ls_name)})(?:\?v=[^"\'\s<>]+)?',
+                    rf'\1?v={ls_ver}',
+                    idx_new,
+                )
+            if idx_new != idx_txt:
+                _atomic_write_text(idx_p, idx_new, mode=0o644)
+
     # Marker-scoped rollback for shared index.html and pnetlab-topology-overlay.css
     for idx_p in sorted(glob.glob(_rp(root, "/opt/unetlab/html/themes/*/index.html"))):
-        txt = open(idx_p, "r", encoding="utf-8", errors="replace").read()
+        txt = _read_text(idx_p)
         nt = re.sub(r'\n?[ \t]*<script[^>]+src=["\'][^"\']*pnetlab-rack-view-enhancements\.js(?:\?[^"\']*)?["\'][^>]*></script>', "", txt)
         if nt != txt and not dry_run:
             _atomic_write_text(idx_p, nt, mode=0o644)
         if nt != txt:
             n += 1
     for css_p in sorted(glob.glob(_rp(root, "/opt/unetlab/html/themes/*/css/pnetlab-topology-overlay.css"))):
-        txt = open(css_p, "r", encoding="utf-8", errors="replace").read()
+        txt = _read_text(css_p)
         nt = re.sub(rf"\n?{re.escape(CSS_MARKER)}[\s\S]*?(?=\n/\* AZAM-PATCH:|\Z)", "", txt)
         if nt != txt and not dry_run:
             _atomic_write_text(css_p, nt, mode=0o644)
@@ -602,7 +672,7 @@ def rollback(root="/", dry_run=False):
         for orig in sorted(glob.glob(_rp(root, pat) + ".orig")):
             dst = orig[:-5]
             # Only rollback chunk files we actually touched (or share overlay if restoring)
-            if "islands" in dst and (not os.path.isfile(dst) or CHUNK_MARKER not in open(dst, "r", encoding="utf-8", errors="replace").read()):
+            if "islands" in dst and (not os.path.isfile(dst) or CHUNK_MARKER not in _read_text(dst)):
                 continue
             if dry_run:
                 log(f"Would restore {dst} from {orig}", "INFO")

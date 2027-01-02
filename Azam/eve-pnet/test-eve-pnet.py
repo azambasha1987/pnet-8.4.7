@@ -18,11 +18,34 @@ import tempfile
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
+def _find_working_bash():
+    cands = []
+    if os.name == "nt":
+        for p in (
+            r"C:\Program Files\Git\bin\bash.exe",
+            r"C:\Program Files\Git\usr\bin\bash.exe",
+            r"C:\Program Files (x86)\Git\bin\bash.exe",
+        ):
+            if os.path.isfile(p):
+                cands.append(p)
+    w = shutil.which("bash")
+    if w and w not in cands:
+        cands.append(w)
+    for cand in cands:
+        try:
+            r = subprocess.run([cand, "-c", "exit 0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+            if r.returncode == 0:
+                return cand
+        except Exception:
+            continue
+    return None
+
+
 def test_dry_qemu_mac_hook():
     """D1: Test overlays/eve-pnet-qemu-mac-hook MAC rewrite + pnet-qemu-wrapper passthrough."""
-    bash_exe = shutil.which("bash") or (r"C:\Program Files\Git\bin\bash.exe" if os.path.isfile(r"C:\Program Files\Git\bin\bash.exe") else None)
+    bash_exe = _find_working_bash()
     if not bash_exe:
-        print("[SKIP] D1: bash not found on this host; skipping shell hook mock.")
+        print("[SKIP] D1: working bash not found on this host; skipping shell hook mock.")
         return
 
     with tempfile.TemporaryDirectory() as tmp:

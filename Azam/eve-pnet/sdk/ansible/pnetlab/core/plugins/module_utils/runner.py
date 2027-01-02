@@ -12,7 +12,7 @@ except ImportError:
     from .pnetlab import api_call
 
 
-def run_module_spec(spec, method, path, body=None):
+def run_module_spec(spec, method, path, body=None, raw_body=None, expect_json=True):
     res = api_call(
         spec["url"],
         spec.get("token", ""),
@@ -20,5 +20,7 @@ def run_module_spec(spec, method, path, body=None):
         path,
         body=body,
         verify=spec.get("verify", True),
+        raw_body=raw_body,
+        expect_json=expect_json,
     )
     return {"changed": method.upper() in ("POST", "PUT", "PATCH", "DELETE"), "result": res}

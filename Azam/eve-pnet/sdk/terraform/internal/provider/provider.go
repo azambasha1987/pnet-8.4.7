@@ -78,6 +78,36 @@ func (c *Client) DoJSON(ctx context.Context, method, path string, body any) (map
 	return out, nil
 }
 
+func (c *Client) DoText(ctx context.Context, method, path, rawBody, contentType string) (string, error) {
+	var rdr io.Reader
+	if rawBody != "" {
+		rdr = strings.NewReader(rawBody)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.cfg.Address+path, rdr)
+	if err != nil {
+		return "", err
+	}
+	if c.cfg.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.cfg.Token)
+	}
+	if rawBody != "" && contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode >= 300 {
+		return "", fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(raw))
+	}
+	return string(raw), nil
+}
+
 // SchemaJSON documents the exact resources and data sources registered by PNetLabProvider.
 func SchemaJSON() string {
 	doc := map[string]any{

@@ -231,3 +231,28 @@ func TestRangeDeauthToDSAndCapture(t *testing.T) {
 		t.Fatalf("captured frame is not Deauth reason=7")
 	}
 }
+
+func TestRangeDeauthPruneSessions(t *testing.T) {
+	rd := newRangeDeauthState()
+	apMAC := []byte{0x02, 0xb4, 0xe7, 0x40, 0x02, 0x0f}
+	beacon := make([]byte, 36)
+	beacon[0] = 0x80
+	copy(beacon[4:10], []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff})
+	copy(beacon[10:16], apMAC)
+	copy(beacon[16:22], apMAC)
+	rawBeacon, _ := base64.StdEncoding.DecodeString(buildTestHWSIM(-50, beacon))
+
+	rd.observeAndCheck("1", "10", rawBeacon, beacon, func(string) (float64, bool) { return -50, true }, -85)
+	rd.observeAndCheck("2", "20", rawBeacon, beacon, func(string) (float64, bool) { return -50, true }, -85)
+
+	rd.pruneSessions(map[string]bool{"2": true})
+
+	rd.mu.Lock()
+	_, has1 := rd.bssidAP["1"]
+	_, hasLast1 := rd.lastSent["1"]
+	_, has2 := rd.bssidAP["2"]
+	rd.mu.Unlock()
+	if has1 || hasLast1 || !has2 {
+		t.Fatalf("pruneSessions unexpected state: has1=%v hasLast1=%v has2=%v", has1, hasLast1, has2)
+	}
+}

@@ -67,6 +67,8 @@ result:
   type: raw
 """
 
+import urllib.parse
+
 try:
     from ansible.module_utils.basic import AnsibleModule
 except ImportError:
@@ -80,7 +82,17 @@ except ImportError:
 
 def execute(params):
     fmt = params.get("format", "pnet-yaml")
-    return run_module_spec(params, "POST", "/api/v2/labs/import?format=%s" % fmt, {"spec": params["spec"]})
+    q = {"format": fmt}
+    if params.get("path"):
+        q["path"] = str(params["path"])
+    if params.get("save"):
+        q["save"] = "1"
+    return run_module_spec(
+        params,
+        "POST",
+        "/api/v2/labs/import?%s" % urllib.parse.urlencode(q),
+        raw_body=params["spec"],
+    )
 
 
 def main():
@@ -90,6 +102,8 @@ def main():
         verify=dict(type="bool", required=False, default=True),
         spec=dict(type="str", required=True),
         format=dict(type="str", required=False, default="pnet-yaml", choices=["pnet-yaml", "cml-yaml", "clab-yaml", "unl"]),
+        path=dict(type="str", required=False, default=""),
+        save=dict(type="bool", required=False, default=False),
     )
     module = AnsibleModule(argument_spec=argument_spec, supports_check_mode=False)
     try:

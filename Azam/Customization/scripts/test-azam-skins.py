@@ -307,8 +307,18 @@ class BrowserDriver:
         self.tmp.cleanup()
 
 
+def _expected_login_halo_anim(halo, prm):
+    return "azam-halo-spin" if (halo == "spin" and not prm) else "none"
+
+
 def run_dry():
     print("=== Running Azam/Customization DRY Suite ===")
+    # AUD-A-007: Verify static-by-default halo animation expectation helper
+    assert _expected_login_halo_anim("static", False) == "none"
+    assert _expected_login_halo_anim("spin", False) == "azam-halo-spin"
+    assert _expected_login_halo_anim("spin", True) == "none"
+    assert _expected_login_halo_anim("static", True) == "none"
+
     with tempfile.TemporaryDirectory() as tmp:
         for sub in (
             "opt/unetlab/html/login",
@@ -394,6 +404,69 @@ def run_dry():
         subprocess.run([sys.executable, INSTALLER, "--root", tmp, "--apply", "--force-satellite"], check=True)
         assert os.path.isfile(os.path.join(tmp, "opt/unetlab/html/assets-common/css/pnetlab-azam-skins.css")), "--force-satellite should install overlays"
         subprocess.run([sys.executable, INSTALLER, "--root", tmp, "--rollback"], check=True)
+
+        # 6. AUD-A-008: Verify studio-skin.json preservation, rollback cleanup, and prune-icons failure propagation
+        import importlib.util
+        import types
+        spec = importlib.util.spec_from_file_location("install_azam_skins_mod", INSTALLER)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        with tempfile.TemporaryDirectory() as tmp2:
+            for sub in (
+                "opt/unetlab/html/login",
+                "opt/unetlab/html/main",
+                "opt/unetlab/data/eve-pnet",
+                "etc/pnetlab",
+            ):
+                os.makedirs(os.path.join(tmp2, sub), exist_ok=True)
+            for hp in ("opt/unetlab/html/login/index.html", "opt/unetlab/html/main/index.html"):
+                with open(os.path.join(tmp2, hp), "w", encoding="utf-8", newline="\n") as f:
+                    f.write("<html><head></head><body></body></html>\n")
+            eve_skin = os.path.join(tmp2, "opt/unetlab/data/eve-pnet/studio-skin.json")
+            with open(eve_skin, "w", encoding="utf-8", newline="\n") as f:
+                json.dump({"skin": "obsidian-linear", "explicit": True, "login_layout": "split-hero", "login_halo": "spin"}, f)
+
+            orig_rp = mod._rp
+            orig_isdir = os.path.isdir
+            orig_stage = mod.STAGE_DIR
+            orig_apt = mod.APT_HOOK_PATH
+            orig_subproc_run = subprocess.run
+            fake_prune_rc = [0]
+            try:
+                mod._rp = lambda _r, p: os.path.join(tmp2, p.lstrip("/").replace("/", os.sep))
+                mod.STAGE_DIR = os.path.join(tmp2, "stage")
+                mod.APT_HOOK_PATH = os.path.join(tmp2, "apt-hook")
+                os.path.isdir = lambda p: False if p in ("/etc/apt/apt.conf.d", "/opt/unetlab/html/images/icons") else orig_isdir(p)
+
+                ok_apply = mod.apply_or_check(root="/", default_skin="crimson-ops", dry_run=False, check_mode=False)
+                assert ok_apply is True, "Expected apply_or_check to succeed"
+                saved = json.load(open(eve_skin, "r", encoding="utf-8"))
+                assert saved["skin"] == "crimson-ops" and saved["explicit"] is True, f"Unexpected skin save: {saved}"
+                assert saved.get("login_layout") == "split-hero" and saved.get("login_halo") == "spin", (
+                    f"login_layout/login_halo lost on --default-skin: {saved}"
+                )
+
+                ok_rb = mod.rollback(root="/", dry_run=False)
+                assert ok_rb is True
+                after_rb = json.load(open(eve_skin, "r", encoding="utf-8"))
+                assert after_rb["skin"] == "" and after_rb["explicit"] is False, f"rollback did not clear skin/explicit: {after_rb}"
+                assert after_rb.get("login_layout") == "split-hero" and after_rb.get("login_halo") == "spin", (
+                    f"rollback dropped login_layout/login_halo: {after_rb}"
+                )
+
+                # Simulate prune-icons.py returning non-zero -> apply_or_check must return False
+                os.path.isdir = lambda p: True if p == "/opt/unetlab/html/images/icons" else (False if p == "/etc/apt/apt.conf.d" else orig_isdir(p))
+                subprocess.run = lambda *a, **kw: types.SimpleNamespace(returncode=fake_prune_rc[0])
+                fake_prune_rc[0] = 1
+                ok_fail = mod.apply_or_check(root="/", default_skin=None, dry_run=False, check_mode=False)
+                assert ok_fail is False, "apply_or_check must propagate prune-icons.py non-zero exit code"
+            finally:
+                mod._rp = orig_rp
+                mod.STAGE_DIR = orig_stage
+                mod.APT_HOOK_PATH = orig_apt
+                os.path.isdir = orig_isdir
+                subprocess.run = orig_subproc_run
     print("[PASS] DRY suite passed cleanly.")
 
 
@@ -512,6 +585,7 @@ def run_live(base_url, user, pw, out_dir):
                     return {
                         ok: true,
                         prm,
+                        halo: document.documentElement.getAttribute('data-azam-login-halo') || 'static',
                         skin: document.documentElement.getAttribute('data-azam-skin'),
                         objectFit: getComputedStyle(logo).objectFit,
                         natW: logo.naturalWidth,
@@ -525,7 +599,7 @@ def run_live(base_url, user, pw, out_dir):
                 assert login_check["ok"] and login_check["skin"] == skin_id, f"Login skin failed {skin_id}: {login_check}"
                 assert login_check["objectFit"] == "contain" and login_check["contained"], f"Logo cropped on {skin_id}: {login_check}"
                 assert login_check["pwShown"] and login_check["segSynced"], f"Login widgets broken on {skin_id}: {login_check}"
-                expected_anim = "none" if login_check["prm"] else "azam-halo-spin"
+                expected_anim = _expected_login_halo_anim(login_check["halo"], login_check["prm"])
                 assert login_check["ringAnim"] == expected_anim, f"Login halo animation mismatch on {skin_id}: {login_check}"
                 drv.shot(out_dir, f"04_login_{skin_id}.png")
 
@@ -609,25 +683,33 @@ def run_prune_dry():
         mono_dir = os.path.join(icon_dir, "mono-dark")
         labs_dir = os.path.join(td, "opt/unetlab/labs")
         tpl_dir = os.path.join(td, "opt/unetlab/html/templates/intel")
+        tpl_dev_dir = os.path.join(td, "opt/unetlab/html/templates/device")
         js_dir = os.path.join(td, "opt/unetlab/html/themes/default/js")
-        for d in (mono_dir, labs_dir, tpl_dir, js_dir):
+        asset_js_dir = os.path.join(td, "opt/unetlab/html/assets-common/js")
+        for d in (mono_dir, labs_dir, tpl_dir, tpl_dev_dir, js_dir, asset_js_dir):
             os.makedirs(d, exist_ok=True)
-        for fn in ("keep_lab.png", "keep_tpl.png", "keep_json.png", "drop_old.png", "keep_modern.svg"):
+        for fn in ("keep_lab.png", "keep_tpl.png", "keep_device_tpl.png", "keep_json.png", "keep_js_path.png", "drop_old.png", "keep_modern.svg"):
             open(os.path.join(icon_dir, fn), "wb").write(b"x")
         open(os.path.join(mono_dir, "drop_old.png"), "wb").write(b"mono")
         open(os.path.join(labs_dir, "t.unl"), "w", encoding="utf-8").write(
             '<lab><topology><nodes><node id="1" icon="keep_lab.png"/></nodes></topology></lab>'
         )
         open(os.path.join(tpl_dir, "a.yml"), "w", encoding="utf-8").write("icon: keep_tpl.png\n")
+        open(os.path.join(tpl_dev_dir, "dev.yml"), "w", encoding="utf-8").write("icon: keep_device_tpl.png\n")
         open(os.path.join(js_dir, "pnetlab-template-icons.json"), "w", encoding="utf-8").write(
             json.dumps({"a": "keep_json.png"})
         )
+        open(os.path.join(asset_js_dir, "pnetlab-azam-skins.js"), "w", encoding="utf-8").write(
+            'var x = "/images/icons/keep_js_path.png";\n'
+        )
         list_p = os.path.join(td, "pruned.txt")
-        open(list_p, "w", encoding="utf-8").write("keep_lab.png\nkeep_tpl.png\nkeep_json.png\ndrop_old.png\n")
+        open(list_p, "w", encoding="utf-8").write(
+            "keep_lab.png\nkeep_tpl.png\nkeep_device_tpl.png\nkeep_json.png\nkeep_js_path.png\ndrop_old.png\n"
+        )
         r = subprocess.run([sys.executable, pruner, "--root", td, "--list", list_p, "--apply", "--no-backup"], check=False)
         assert r.returncode == 0, f"prune-icons --apply failed rc={r.returncode}"
         assert not os.path.exists(os.path.join(icon_dir, "drop_old.png")), "drop_old.png should be deleted"
-        for kept in ("keep_lab.png", "keep_tpl.png", "keep_json.png", "keep_modern.svg"):
+        for kept in ("keep_lab.png", "keep_tpl.png", "keep_device_tpl.png", "keep_json.png", "keep_js_path.png", "keep_modern.svg"):
             assert os.path.isfile(os.path.join(icon_dir, kept)), f"{kept} should stay protected"
         assert os.path.isfile(os.path.join(mono_dir, "drop_old.png")), "mono-dark/ must never be touched"
         r2 = subprocess.run([sys.executable, pruner, "--root", td, "--list", list_p, "--check"], check=False)
@@ -649,6 +731,291 @@ def run_prune_dry():
     print("[PASS] prune-icons.py DRY suite passed cleanly.")
 
 
+def run_cdp_dry():
+    """Offline Chrome CDP checks for AUD-A-001, AUD-A-002, AUD-A-003, AUD-A-010, AUD-A-012."""
+    import http.server
+    import threading
+
+    chrome_exe = find_chrome()
+    assert chrome_exe, "Chrome binary required for CDP dry checks"
+    overlays_dir = os.path.join(os.path.dirname(SCRIPT_DIR), "overlays")
+    state = {
+        "skin_get": {"ok": True, "data": {"skin": "", "login_layout": "split-hero", "login_halo": "spin"}},
+        "login_hits": 0,
+        "posts": [],
+    }
+    state_lock = threading.Lock()
+
+    login_html = """<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Login</title>
+  <link rel="stylesheet" href="/assets-common/css/pnetlab-azam-skins.css">
+  <link rel="stylesheet" href="/assets-common/css/pnetlab-default-themes.css">
+  <script src="/assets-common/js/pnetlab-azam-skins.js"></script>
+  <script src="/assets-common/js/pnetlab-default-themes.js"></script>
+</head>
+<body>
+  <div class="login-wrap">
+    <div class="login-card">
+      <div class="brand">
+        <img id="brand-logo" class="brand-logo" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%2338bdf8'/%3E%3C/svg%3E">
+        <span class="brand-text">PNETLab</span>
+      </div>
+      <p id="login-header" class="login-header">Sign in</p>
+      <p id="version-line">Version <span id="version-value">8.4.7</span></p>
+      <p id="default-account" class="default-account">Default: admin / pnet</p>
+      <form id="login-form">
+        <input id="username" type="text">
+        <input id="password" type="password">
+        <button id="password-toggle" type="button" class="pw-toggle"></button>
+        <select id="console-pref"><option value="native">Native</option><option value="html5">HTML5</option></select>
+        <button type="submit">Sign in</button>
+      </form>
+    </div>
+    <div class="footnote">PNETLab</div>
+  </div>
+</body>
+</html>
+"""
+
+    main_html = """<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Main</title>
+  <link rel="stylesheet" href="/assets-common/css/pnetlab-azam-skins.css">
+  <link rel="stylesheet" href="/assets-common/css/pnetlab-default-themes.css">
+  <script>
+    window.PnqApp = { isAdmin: true, toast: function () {} };
+    window.PnqTheme = { read: function () { return document.documentElement.dataset.themeProfile || 'light'; } };
+  </script>
+  <script src="/assets-common/js/pnetlab-azam-skins.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="nav-item is-active" href="#/system">System</a>
+  </aside>
+  <main id="view">
+    <div class="theme-card">
+      <div class="theme-options">
+        <button type="button" class="theme-option" data-theme-profile="light">Light</button>
+        <button type="button" class="theme-option" data-theme-profile="dark">Dark</button>
+      </div>
+      <div class="theme-status"></div>
+    </div>
+  </main>
+</body>
+</html>
+"""
+
+    asset_map = {
+        "/assets-common/css/pnetlab-azam-skins.css": ("text/css", os.path.join(overlays_dir, "pnetlab-azam-skins.css")),
+        "/assets-common/js/pnetlab-azam-skins.js": ("application/javascript", os.path.join(overlays_dir, "pnetlab-azam-skins.js")),
+        "/assets-common/css/pnetlab-default-themes.css": ("text/css", os.path.join(overlays_dir, "pnetlab-default-themes.css")),
+        "/assets-common/js/pnetlab-default-themes.js": ("application/javascript", os.path.join(overlays_dir, "pnetlab-default-themes.js")),
+    }
+
+    class MockHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            pass
+
+        def do_GET(self):
+            path = self.path.split("?", 1)[0]
+            if path in asset_map:
+                ctype, fpath = asset_map[path]
+                data = open(fpath, "rb").read()
+                self.send_response(200)
+                self.send_header("Content-Type", f"{ctype}; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            if path in ("/login", "/login/"):
+                with state_lock:
+                    state["login_hits"] += 1
+                data = login_html.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            if path in ("/main", "/main/"):
+                data = main_html.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            if path == "/api/ext/studio-skin":
+                with state_lock:
+                    data = json.dumps(state["skin_get"]).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            self.send_response(404)
+            self.end_headers()
+
+        def do_POST(self):
+            path = self.path.split("?", 1)[0]
+            if path == "/api/ext/studio-skin":
+                ln = int(self.headers.get("Content-Length") or 0)
+                raw = self.rfile.read(ln) if ln > 0 else b"{}"
+                payload = json.loads(raw.decode("utf-8"))
+                # Delay login_layout POST longer than login_halo POST to exercise out-of-order completion (AUD-A-010)
+                if "login_layout" in payload:
+                    time.sleep(0.14)
+                elif "login_halo" in payload:
+                    time.sleep(0.02)
+                with state_lock:
+                    state["posts"].append(payload)
+                data = b'{"ok":true}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            self.send_response(404)
+            self.end_headers()
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), MockHandler)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    base = f"http://127.0.0.1:{port}"
+    drv = None
+    try:
+        print("=== Running Chrome CDP DRY Checks (AUD-A-001/002/003/010/012) ===")
+        drv = BrowserDriver("chrome")
+
+        # AUD-A-002 & AUD-A-010 & AUD-A-012 on /main/#/system
+        drv.nav(f"{base}/main/#/system", wait=0.7)
+        picker_res = drv.eval("""
+            const splitBtn = document.querySelector('#azam-login-picker [data-azam-login-layout-btn="split-hero"]');
+            const wideBtn = document.querySelector('#azam-login-picker [data-azam-login-layout-btn="wide-centered"]');
+            const haloChk = document.getElementById('azam-login-halo-static');
+            return {
+                hasPicker: !!document.getElementById('azam-login-picker'),
+                splitActive: !!(splitBtn && splitBtn.classList.contains('is-active') && splitBtn.getAttribute('aria-pressed') === 'true'),
+                wideActive: !!(wideBtn && wideBtn.classList.contains('is-active')),
+                haloChecked: haloChk ? haloChk.checked : null,
+                lsLayout: localStorage.getItem('pnq.azam.loginLayout'),
+                lsHalo: localStorage.getItem('pnq.azam.loginHalo')
+            };
+        """)
+        assert picker_res["hasPicker"] and picker_res["splitActive"] and not picker_res["wideActive"], f"AUD-A-002 picker failed: {picker_res}"
+        assert picker_res["haloChecked"] is False, f"AUD-A-002 halo check failed: {picker_res}"
+        assert picker_res["lsLayout"] == "split-hero" and picker_res["lsHalo"] == "spin", f"AUD-A-002 localStorage failed: {picker_res}"
+
+        # AUD-A-012: .nav-item.is-active styled under built-in light theme (no data-azam-skin)
+        nav_style = drv.eval("""
+            localStorage.setItem('pnq.azam.skin', 'none');
+            AzamSkins.set('');
+            document.documentElement.setAttribute('data-theme-profile', 'light');
+            const nav = document.querySelector('.nav-item.is-active');
+            const cs = getComputedStyle(nav);
+            return {
+                hasSkin: document.documentElement.hasAttribute('data-azam-skin'),
+                bg: cs.backgroundColor,
+                fg: cs.color
+            };
+        """)
+        assert not nav_style["hasSkin"] and nav_style["bg"] == "rgb(15, 118, 110)" and nav_style["fg"] == "rgb(255, 255, 255)", (
+            f"AUD-A-012 .nav-item.is-active style mismatch: {nav_style}"
+        )
+
+        # AUD-A-010: rapid back-to-back setLoginLayout + setLoginHalo with out-of-order server replies
+        seq_res = drv.eval("""
+            window.__okLay = false;
+            window.__okHalo = false;
+            AzamSkins.setLoginLayout('classic', { persistServer: true, onSuccess: () => { window.__okLay = true; } });
+            AzamSkins.setLoginHalo('static', { persistServer: true, onSuccess: () => { window.__okHalo = true; } });
+            await new Promise(r => setTimeout(r, 400));
+            const ml = document.querySelector('meta[name="azam-login-layout"]');
+            const mh = document.querySelector('meta[name="azam-login-halo"]');
+            return {
+                okLay: window.__okLay,
+                okHalo: window.__okHalo,
+                lsLaySrv: localStorage.getItem('pnq.azam.loginLayout.server'),
+                lsHaloSrv: localStorage.getItem('pnq.azam.loginHalo.server'),
+                metaLay: ml ? ml.getAttribute('content') : null,
+                metaHalo: mh ? mh.getAttribute('content') : null
+            };
+        """)
+        assert seq_res["okLay"] and seq_res["okHalo"], f"AUD-A-010 callback dropped: {seq_res}"
+        assert seq_res["lsLaySrv"] == "classic" and seq_res["lsHaloSrv"] == "static", f"AUD-A-010 server sync dropped: {seq_res}"
+        assert seq_res["metaLay"] == "classic" and seq_res["metaHalo"] == "static", f"AUD-A-010 meta dropped: {seq_res}"
+
+        # AUD-A-001 (Studio split-hero): seed Studio skin + split-hero, navigate to /login/
+        drv.eval("""
+            localStorage.setItem('pnq.azam.skin', 'obsidian-linear');
+            localStorage.setItem('pnq.azam.loginLayout', 'split-hero');
+            localStorage.setItem('pnq.azam.loginLayout.server', 'split-hero');
+        """)
+        drv.nav(f"{base}/login/", wait=0.6)
+        split_studio = drv.eval("""
+            const cards = [...document.querySelectorAll('.login-card')];
+            window.__preStorageReloadMarker = 'alive';
+            return {
+                active: document.body.classList.contains('azam-login-active'),
+                skin: document.documentElement.getAttribute('data-azam-skin'),
+                layout: document.documentElement.getAttribute('data-azam-login-layout'),
+                cardCount: cards.length,
+                allInsidePane: cards.length === 1 && cards.every(c => !!c.closest('.azam-login-pane')),
+                orphanedInWrap: document.querySelectorAll('.login-wrap > .login-card').length,
+                formInsideCard: !!document.querySelector('.azam-login-pane .login-card #login-form')
+            };
+        """)
+        assert split_studio["active"] and split_studio["skin"] == "obsidian-linear" and split_studio["layout"] == "split-hero", split_studio
+        assert split_studio["allInsidePane"] and split_studio["orphanedInWrap"] == 0 and split_studio["formInsideCard"], (
+            f"AUD-A-001 Studio split-hero card orphaned: {split_studio}"
+        )
+
+        # AUD-A-003: storage event clearing pnq.azam.skin on /login/ must reload cleanly into default login
+        with state_lock:
+            hits_before = state["login_hits"]
+        drv.eval("""
+            localStorage.setItem('pnq.azam.skin', 'none');
+            window.dispatchEvent(new StorageEvent('storage', {
+                key: 'pnq.azam.skin',
+                oldValue: 'obsidian-linear',
+                newValue: 'none',
+                storageArea: localStorage
+            }));
+        """)
+        time.sleep(0.9)
+        with state_lock:
+            hits_after = state["login_hits"]
+        after_reload = drv.eval("""
+            const cards = [...document.querySelectorAll('.login-card')];
+            return {
+                marker: window.__preStorageReloadMarker || null,
+                studioActive: document.body.classList.contains('azam-login-active'),
+                defaultActive: document.body.classList.contains('azam-default-login'),
+                skin: document.documentElement.getAttribute('data-azam-skin'),
+                orphans: document.querySelectorAll('.azam-login-mesh, .azam-login-svg, .azam-brand-halo').length,
+                allInsidePane: cards.length === 1 && cards.every(c => !!c.closest('.azam-login-pane'))
+            };
+        """)
+        assert hits_after > hits_before and after_reload["marker"] is None, f"AUD-A-003 did not reload /login/: hits={hits_before}->{hits_after}, {after_reload}"
+        assert not after_reload["studioActive"] and after_reload["defaultActive"] and after_reload["skin"] is None, after_reload
+        assert after_reload["orphans"] == 0 and after_reload["allInsidePane"], f"AUD-A-001/003 default split-hero failed: {after_reload}"
+
+        print("[PASS] Chrome CDP DRY checks passed cleanly.")
+    finally:
+        if drv is not None:
+            drv.close()
+        srv.shutdown()
+        srv.server_close()
+
+
 def main():
     p = argparse.ArgumentParser(description="Azam/Customization Dry & Live Browser Test Runner")
     p.add_argument("--dry", action="store_true", help="Run offline installer/check/rollback tests")
@@ -663,6 +1030,7 @@ def main():
     if args.dry:
         run_dry()
         run_prune_dry()
+        run_cdp_dry()
     if args.live:
         run_live(args.live, args.user, args.password, args.out)
 

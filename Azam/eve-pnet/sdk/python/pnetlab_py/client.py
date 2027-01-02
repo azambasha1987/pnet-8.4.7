@@ -1,5 +1,8 @@
 from __future__ import annotations
+import datetime
+import email.utils
 import json
+import math
 import ssl
 import time
 import urllib.error
@@ -15,6 +18,66 @@ from .errors import (
     ScopeDeniedError,
 )
 from .models import JobStatus, SizingResult, TokenInfo, WirelessLink, WirelessModel
+
+
+def _parse_retry_after(val: str | None) -> int:
+    if not val:
+        return 1
+    s = val.strip()
+    if not s:
+        return 1
+    try:
+        return max(0, int(s))
+    except ValueError:
+        pass
+    try:
+        dt = email.utils.parsedate_to_datetime(s)
+        if dt is not None:
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=datetime.timezone.utc)
+            delta = math.ceil((dt - datetime.datetime.now(datetime.timezone.utc)).total_seconds())
+            return max(0, int(delta))
+    except Exception:
+        pass
+    return 1
+
+
+def _read_http_error(exc: urllib.error.HTTPError) -> tuple[dict[str, str], str, str, str]:
+    try:
+        resp_hdrs = {k.lower(): v for k, v in (exc.headers.items() if exc.headers else [])}
+        err_raw = exc.read().decode("utf-8", errors="replace")
+    finally:
+        exc.close()
+    err_code, err_msg, req_id = "", err_raw, resp_hdrs.get("x-request-id", "")
+    try:
+        j = json.loads(err_raw)
+        e = j.get("error") if isinstance(j, dict) else None
+        if isinstance(e, dict):
+            err_code = str(e.get("code", ""))
+            err_msg = str(e.get("message", err_raw))
+            req_id = str(e.get("request_id", req_id))
+    except Exception:
+        pass
+    return resp_hdrs, err_code, err_msg, req_id
+
+
+def _map_http_error(
+    exc: urllib.error.HTTPError,
+    resp_hdrs: dict[str, str],
+    err_code: str,
+    err_msg: str,
+    req_id: str,
+) -> PNetLabError:
+    if exc.code == 429:
+        retry_after = _parse_retry_after(resp_hdrs.get("retry-after"))
+        return RateLimitError(err_msg, retry_after=retry_after, request_id=req_id)
+    if exc.code == 401:
+        return AuthenticationError(err_msg, 401, err_code, req_id)
+    if exc.code == 403:
+        return ScopeDeniedError(err_msg, 403, err_code, req_id)
+    if exc.code == 412:
+        return ETagMismatchError(err_msg, 412, err_code, req_id)
+    return PNetLabError(err_msg, exc.code, err_code, req_id)
 
 
 class PNetLabClient:
@@ -86,31 +149,12 @@ class PNetLabClient:
                     parsed = json.loads(txt)
                     return parsed.get("data", parsed), resp_hdrs
             except urllib.error.HTTPError as exc:
-                resp_hdrs = {k.lower(): v for k, v in (exc.headers.items() if exc.headers else [])}
-                err_raw = exc.read().decode("utf-8", errors="replace")
-                err_code, err_msg, req_id = "", err_raw, resp_hdrs.get("x-request-id", "")
-                try:
-                    j = json.loads(err_raw)
-                    e = j.get("error") if isinstance(j, dict) else None
-                    if isinstance(e, dict):
-                        err_code = str(e.get("code", ""))
-                        err_msg = str(e.get("message", err_raw))
-                        req_id = str(e.get("request_id", req_id))
-                except Exception:
-                    pass
-                if exc.code == 429:
-                    retry_after = int(resp_hdrs.get("retry-after", "1") or "1")
-                    if attempt < self.max_retries:
-                        time.sleep(min(retry_after, 10))
-                        continue
-                    raise RateLimitError(err_msg, retry_after=retry_after, request_id=req_id) from exc
-                if exc.code == 401:
-                    raise AuthenticationError(err_msg, 401, err_code, req_id) from exc
-                if exc.code == 403:
-                    raise ScopeDeniedError(err_msg, 403, err_code, req_id) from exc
-                if exc.code == 412:
-                    raise ETagMismatchError(err_msg, 412, err_code, req_id) from exc
-                raise PNetLabError(err_msg, exc.code, err_code, req_id) from exc
+                resp_hdrs, err_code, err_msg, req_id = _read_http_error(exc)
+                if exc.code == 429 and attempt < self.max_retries:
+                    retry_after = _parse_retry_after(resp_hdrs.get("retry-after"))
+                    time.sleep(min(retry_after, 10))
+                    continue
+                raise _map_http_error(exc, resp_hdrs, err_code, err_msg, req_id) from exc
         raise PNetLabError("request exhausted retries")
 
     # --- Meta & Tokens v2 ---
@@ -197,10 +241,20 @@ class PNetLabClient:
         commands: list[str],
         *,
         vendor: str = "auto",
+        driver: str | None = None,
+        mode: str = "exec",
+        parse: str = "none",
         async_mode: bool = False,
     ) -> JobStatus:
         path = f"/api/v2/sessions/{urllib.parse.quote(session_id)}/nodes/{urllib.parse.quote(node_id)}/cli"
-        data, _ = self._request("POST", path, body={"commands": commands, "vendor": vendor, "async": async_mode})
+        payload = {
+            "commands": commands,
+            "driver": driver if driver else vendor,
+            "mode": mode,
+            "parse": parse,
+            "async": async_mode,
+        }
+        data, _ = self._request("POST", path, body=payload)
         return JobStatus.from_dict(data or {})
 
     def list_jobs(self, *, session_id: str = "", status: str = "", limit: int = 50) -> list[dict[str, Any]]:
@@ -307,8 +361,14 @@ class PNetLabClient:
         url = f"{self.address}/api/v2/sessions/{urllib.parse.quote(session_id)}/links/{urllib.parse.quote(link_id)}/capture/pcap"
         hdrs = {"Authorization": f"Bearer {self.token}"} if self.token else {}
         req = urllib.request.Request(url, headers=hdrs, method="GET")
-        with urllib.request.urlopen(req, timeout=self.timeout_s, context=self._ssl_ctx) as resp:
-            return resp.read()
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_s, context=self._ssl_ctx) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as exc:
+            resp_hdrs, err_code, err_msg, req_id = _read_http_error(exc)
+            raise _map_http_error(exc, resp_hdrs, err_code, err_msg, req_id) from exc
+        except urllib.error.URLError as exc:
+            raise PNetLabError(f"request failed: {exc.reason}") from exc
 
     def list_l3(self, session_id: str) -> list[dict[str, Any]]:
         data, _ = self._request("GET", f"/api/v2/sessions/{urllib.parse.quote(session_id)}/layer3_addresses")

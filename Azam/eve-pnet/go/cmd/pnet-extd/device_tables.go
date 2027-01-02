@@ -26,10 +26,14 @@ const (
 	aclSyslogMaxLines   = 2000
 	aclSyslogMaxSec     = 60
 	aclDecodeScriptPath = "/opt/unetlab/scripts/pnet_acldecode.py"
-	pnetlabDBPath       = "/var/lib/pnetlab/db/pnetlab.db"
 )
 
 var (
+	pnetlabDBPath  = "/var/lib/pnetlab/db/pnetlab.db"
+	sqliteQueryFn  = func(ctx context.Context, dbPath, q string) (string, error) {
+		out, err := exec.CommandContext(ctx, "sqlite3", "-readonly", dbPath, q).Output()
+		return strings.TrimSpace(string(out)), err
+	}
 	telPromptRe    = regexp.MustCompile(`(?m)[A-Za-z0-9][\w.\-]*(\([\w.\-]+\))?[#>]\s*$`)
 	telCfgPromptRe = regexp.MustCompile(`\([\w.\-]+\)#[\s\x00]*$`)
 	vpcsPromptRe   = regexp.MustCompile(`(?m)[A-Za-z0-9_\-]+>\s*$`)
@@ -83,23 +87,26 @@ func iosLoggingHostLine(ip string, port int) string {
 }
 
 type aclSyslogSession struct {
-	mu          sync.Mutex
-	active      bool
-	sessionID   string
-	port        int
-	hostIPs     []string
-	bridgeIP    string
-	startedAt   time.Time
-	expiresAt   time.Time
-	conn        *net.UDPConn
-	cancel      context.CancelFunc
-	wg          sync.WaitGroup
-	lines       []aclSyslogLine
-	hits        []aclSyslogHit
-	nextSeq     int
-	truncated   bool
-	pushed      []pushedNodeRevert
-	revertWarns []string
+	mu            sync.Mutex
+	stopOnce      sync.Once
+	stopDone      chan struct{}
+	active        bool
+	sessionID     string
+	port          int
+	hostIPs       []string
+	bridgeIP      string
+	startedAt     time.Time
+	expiresAt     time.Time
+	conn          *net.UDPConn
+	cancel        context.CancelFunc
+	wg            sync.WaitGroup
+	lines         []aclSyslogLine
+	hits          []aclSyslogHit
+	nextSeq       int
+	truncated     bool
+	pushed        []pushedNodeRevert
+	revertedNodes []string
+	revertWarns   []string
 }
 
 type aclSyslogManager struct {
@@ -346,22 +353,31 @@ func (s *server) resolveNodeConsoleAddr(ctx context.Context, sess *auth.LabSessi
 		if err == nil && nid > 0 {
 			q := fmt.Sprintf("SELECT node_session_port, COALESCE(node_session_host, 0) FROM node_sessions WHERE node_session_lab=%d AND node_session_nid=%d AND node_session_running=1 LIMIT 1;", sess.Session, nid)
 			cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			defer cancel()
-			out, err := exec.CommandContext(cctx, "sqlite3", pnetlabDBPath, q).Output()
-			if err == nil {
-				line := strings.TrimSpace(string(out))
-				if line != "" {
-					parts := strings.Split(line, "|")
-					if port, perr := strconv.Atoi(strings.TrimSpace(parts[0])); perr == nil && port > 0 && port < 65536 {
-						host := "127.0.0.1"
-						if len(parts) > 1 && strings.TrimSpace(parts[1]) != "" && strings.TrimSpace(parts[1]) != "0" {
-							// Keep 127.0.0.1 unless remote host IP resolves directly
-							if hval := strings.TrimSpace(parts[1]); ipv4SimpleRe.MatchString(hval) {
+			line, err := sqliteQueryFn(cctx, pnetlabDBPath, q)
+			cancel()
+			if err == nil && line != "" {
+				parts := strings.Split(line, "|")
+				if port, perr := strconv.Atoi(strings.TrimSpace(parts[0])); perr == nil && port > 0 && port < 65536 {
+					host := "127.0.0.1"
+					if len(parts) > 1 {
+						hval := strings.TrimSpace(parts[1])
+						if hval != "" && hval != "0" && hval != "1" {
+							if ipv4SimpleRe.MatchString(hval) {
 								host = hval
+							} else if hid, herr := strconv.Atoi(hval); herr == nil && hid > 1 {
+								hq := fmt.Sprintf("SELECT host_ip FROM hosts WHERE host_id=%d LIMIT 1;", hid)
+								hctx, hcancel := context.WithTimeout(ctx, 2*time.Second)
+								hip, herr2 := sqliteQueryFn(hctx, pnetlabDBPath, hq)
+								hcancel()
+								if herr2 == nil && ipv4SimpleRe.MatchString(strings.TrimSpace(hip)) {
+									host = strings.TrimSpace(hip)
+								} else {
+									return "", fmt.Errorf("satellite host %d IP unavailable for node console", hid)
+								}
 							}
 						}
-						return net.JoinHostPort(host, strconv.Itoa(port)), nil
 					}
+					return net.JoinHostPort(host, strconv.Itoa(port)), nil
 				}
 			}
 		}
@@ -440,7 +456,12 @@ func cleanTelnetOutput(raw, cmd string) string {
 }
 
 // runConsoleBatchMux executes commands sequentially over ConsoleMux so web consoles never collide.
+var runConsoleBatchHook func(srv *server, ctx context.Context, addr, osHint string, cmds []string, configMode bool) (map[string]string, error)
+
 func (s *server) runConsoleBatchMux(ctx context.Context, addr, osHint string, cmds []string, configMode bool) (map[string]string, error) {
+	if runConsoleBatchHook != nil {
+		return runConsoleBatchHook(s, ctx, addr, osHint, cmds, configMode)
+	}
 	results := make(map[string]string, len(cmds))
 	if s.apiv2 == nil || s.apiv2.ConsoleMux == nil {
 		return results, errors.New("consolemux unavailable")
@@ -751,67 +772,84 @@ func (s *server) handleDeviceTables(w http.ResponseWriter, r *http.Request) {
 
 func (s *aclSyslogSession) stop(srv *server) {
 	s.mu.Lock()
-	if !s.active {
-		s.mu.Unlock()
-		return
+	if s.stopDone == nil {
+		s.stopDone = make(chan struct{})
 	}
-	s.active = false
-	cancel := s.cancel
-	conn := s.conn
-	pushed := append([]pushedNodeRevert(nil), s.pushed...)
-	s.pushed = nil
+	done := s.stopDone
 	s.mu.Unlock()
 
-	if cancel != nil {
-		cancel()
-	}
-	if conn != nil {
-		_ = conn.Close()
-	}
-	s.wg.Wait()
+	s.stopOnce.Do(func() {
+		defer close(done)
+		s.mu.Lock()
+		if !s.active {
+			s.mu.Unlock()
+			return
+		}
+		s.active = false
+		cancel := s.cancel
+		conn := s.conn
+		pushed := append([]pushedNodeRevert(nil), s.pushed...)
+		s.pushed = nil
+		s.mu.Unlock()
 
-	var warns []string
-	if srv != nil && len(pushed) > 0 {
+		if cancel != nil {
+			cancel()
+		}
+		if conn != nil {
+			_ = conn.Close()
+		}
+		s.wg.Wait()
+
+		revertedNames := make([]string, 0, len(pushed))
 		for _, pn := range pushed {
-			if !ipv4SimpleRe.MatchString(pn.HostIP) {
-				warns = append(warns, fmt.Sprintf("%s: invalid host IP skipped on revert", pn.NodeName))
-				continue
-			}
-			rctx, rcancel := context.WithTimeout(context.Background(), 12*time.Second)
-			hostLine := iosLoggingHostLine(pn.HostIP, pn.Port)
-			var cmds []string
-			cmds = append(cmds, "configure terminal")
-			if !pn.HadHostLine {
-				cmds = append(cmds, "no "+hostLine)
-			}
-			if !pn.HadTrapLine {
-				cmds = append(cmds, "no logging trap")
-			} else if pn.OrigTrapLine != "" {
-				cmds = append(cmds, pn.OrigTrapLine)
-			}
-			cmds = append(cmds, "end")
-			_, err := srv.runConsoleBatchMux(rctx, pn.Addr, pn.OSHint, cmds, true)
-			if err != nil {
-				warns = append(warns, fmt.Sprintf("%s: auto-revert failed (%v) — verify running-config manually", pn.NodeName, err))
-			} else {
-				// Confirm running-config no longer has the temporary logging host (when we added it)
+			revertedNames = append(revertedNames, pn.NodeName)
+		}
+
+		var warns []string
+		if srv != nil && len(pushed) > 0 {
+			for _, pn := range pushed {
+				if !ipv4SimpleRe.MatchString(pn.HostIP) {
+					warns = append(warns, fmt.Sprintf("%s: invalid host IP skipped on revert", pn.NodeName))
+					continue
+				}
+				rctx, rcancel := context.WithTimeout(context.Background(), 12*time.Second)
+				hostLine := iosLoggingHostLine(pn.HostIP, pn.Port)
+				var cmds []string
+				cmds = append(cmds, "configure terminal")
 				if !pn.HadHostLine {
-					vRes, verr := srv.runConsoleBatchMux(rctx, pn.Addr, pn.OSHint, []string{"show running-config | include ^logging host " + pn.HostIP}, false)
-					if verr == nil {
-						for _, v := range vRes {
-							if strings.Contains(v, hostLine) {
-								warns = append(warns, fmt.Sprintf("%s: %s still present in running-config", pn.NodeName, hostLine))
+					cmds = append(cmds, "no "+hostLine)
+				}
+				if !pn.HadTrapLine {
+					cmds = append(cmds, "no logging trap")
+				} else if pn.OrigTrapLine != "" {
+					cmds = append(cmds, pn.OrigTrapLine)
+				}
+				cmds = append(cmds, "end")
+				_, err := srv.runConsoleBatchMux(rctx, pn.Addr, pn.OSHint, cmds, true)
+				if err != nil {
+					warns = append(warns, fmt.Sprintf("%s: auto-revert failed (%v) — verify running-config manually", pn.NodeName, err))
+				} else {
+					// Confirm running-config no longer has the temporary logging host (when we added it)
+					if !pn.HadHostLine {
+						vRes, verr := srv.runConsoleBatchMux(rctx, pn.Addr, pn.OSHint, []string{"show running-config | include ^logging host " + pn.HostIP}, false)
+						if verr == nil {
+							for _, v := range vRes {
+								if strings.Contains(v, hostLine) {
+									warns = append(warns, fmt.Sprintf("%s: %s still present in running-config", pn.NodeName, hostLine))
+								}
 							}
 						}
 					}
 				}
+				rcancel()
 			}
-			rcancel()
 		}
-	}
-	s.mu.Lock()
-	s.revertWarns = warns
-	s.mu.Unlock()
+		s.mu.Lock()
+		s.revertedNodes = revertedNames
+		s.revertWarns = warns
+		s.mu.Unlock()
+	})
+	<-done
 }
 
 func (s *server) handleACLSyslogStart(w http.ResponseWriter, r *http.Request) {
@@ -878,6 +916,7 @@ func (s *server) handleACLSyslogStart(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(maxSec)*time.Second)
 	now := time.Now()
 	ss := &aclSyslogSession{
+		stopDone:  make(chan struct{}),
 		active:    true,
 		sessionID: sess.ID,
 		port:      port,
@@ -1049,12 +1088,6 @@ func (s *server) handleACLSyslogStop(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	ss.mu.Lock()
-	revertedNames := make([]string, 0, len(ss.pushed))
-	for _, p := range ss.pushed {
-		revertedNames = append(revertedNames, p.NodeName)
-	}
-	ss.mu.Unlock()
 	ss.stop(s)
 	ss.mu.Lock()
 	out := map[string]any{
@@ -1064,7 +1097,7 @@ func (s *server) handleACLSyslogStop(w http.ResponseWriter, r *http.Request) {
 		"hit_count":       len(ss.hits),
 		"truncated":       ss.truncated,
 		"hits":            ss.hits,
-		"reverted_nodes":  revertedNames,
+		"reverted_nodes":  ss.revertedNodes,
 		"revert_warnings": ss.revertWarns,
 	}
 	ss.mu.Unlock()

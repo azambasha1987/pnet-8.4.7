@@ -41,7 +41,30 @@ type Webhook struct {
 type sseSub struct {
 	prefix    string
 	sessionID string
+	mu        sync.Mutex
+	closed    bool
 	ch        chan Event
+}
+
+func (s *sseSub) trySend(ev Event) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
+	select {
+	case s.ch <- ev:
+	default:
+	}
+}
+
+func (s *sseSub) close() {
+	s.mu.Lock()
+	if !s.closed {
+		s.closed = true
+		close(s.ch)
+	}
+	s.mu.Unlock()
 }
 
 // Bus manages SSE subscriptions and persistent HMAC-signed outbound webhooks.
@@ -160,11 +183,14 @@ func (b *Bus) Subscribe(prefix, sessionID string) (string, chan Event, func()) {
 	b.mu.Unlock()
 	return id, ch, func() {
 		b.mu.Lock()
-		if sub, ok := b.subs[id]; ok {
+		sub, ok := b.subs[id]
+		if ok {
 			delete(b.subs, id)
-			close(sub.ch)
 		}
 		b.mu.Unlock()
+		if ok {
+			sub.close()
+		}
 	}
 }
 
@@ -213,10 +239,7 @@ func (b *Bus) Publish(evType, sessionID string, data map[string]any) Event {
 		if s.prefix != "" && !strings.HasPrefix(evType, s.prefix) {
 			continue
 		}
-		select {
-		case s.ch <- ev:
-		default:
-		}
+		s.trySend(ev)
 	}
 	if len(hooks) > 0 {
 		body, _ := json.Marshal(ev)

@@ -135,11 +135,13 @@
       var startY = e.clientY;
       var baseLeft = r.left;
       var baseTop = Math.max(TOP_MIN, r.top);
+      panel.style.transform = 'none';
       panel.style.right = 'auto';
       panel.style.bottom = 'auto';
       panel.style.left = baseLeft + 'px';
       panel.style.top = baseTop + 'px';
       function onMove(ev) {
+        panel.dataset.pnqDragged = '1';
         var nx = Math.max(8, Math.min(window.innerWidth - Math.min(r.width, 160), baseLeft + (ev.clientX - startX)));
         var ny = Math.max(TOP_MIN, Math.min(window.innerHeight - 44, baseTop + (ev.clientY - startY)));
         panel.style.left = nx + 'px';

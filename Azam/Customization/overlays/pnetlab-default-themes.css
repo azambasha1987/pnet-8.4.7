@@ -496,7 +496,7 @@ html:not([data-azam-skin])[data-theme-profile] :is(.nav-item:hover, .sidebar-ver
   background: var(--pnq-primary-hover);
   color: var(--pnq-on-primary);
 }
-html:not([data-azam-skin])[data-theme-profile] :is(.nav-item.active, .sidebar-version.active) {
+html:not([data-azam-skin])[data-theme-profile] :is(.nav-item.active, .nav-item.is-active, .sidebar-version.active) {
   background: var(--pnq-accent) !important;
   color: var(--pnq-on-accent) !important;
 }

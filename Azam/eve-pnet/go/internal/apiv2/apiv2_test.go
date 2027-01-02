@@ -2,8 +2,10 @@ package apiv2
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"eve-pnet/internal/auth"
+	"eve-pnet/internal/labspec"
 	"eve-pnet/internal/pat"
 	"eve-pnet/internal/wirelessctl"
 )
@@ -261,5 +264,148 @@ func TestResolveLinkIfaceFromBridgeSysfs(t *testing.T) {
 	unl := []byte(`<lab><topology><nodes><node id="2" type="iol"><interface id="1" network_id="9"/></node></nodes></topology></lab>`)
 	if got := resolveIfaceFromUNL(unl, "9", map[string]string{"2": "7"}); got != "vunl7_16" {
 		t.Fatalf("P2P IOL swapped TAP got %q, want vunl7_16", got)
+	}
+}
+
+func TestGetTestbedV2PopulatedFromSessionLabAndSnoop(t *testing.T) {
+	origSQL := sqliteQueryFn
+	defer func() { sqliteQueryFn = origSQL }()
+
+	dir := t.TempDir()
+	ps, err := pat.NewStore(dir)
+	if err != nil {
+		t.Fatalf("pat.NewStore: %v", err)
+	}
+	ac := auth.NewClient("http://127.0.0.1:1", "")
+	ac.PATs = ps
+	svc := NewService("2.0.0-8.4.7", "http://127.0.0.1:1", dir, ac, ps)
+	defer svc.Close()
+
+	labsDir := t.TempDir()
+	svc.LabsDir = labsDir
+	unlXML := `<?xml version="1.0" encoding="UTF-8"?><lab name="Campus" id="11111111-2222-3333-4444-555555555555" version="1"><topology><nodes><node id="1" name="R1" template="iol" cpu="1" ram="512"/><node id="2" name="SW1" template="veos" cpu="1" ram="2048"/></nodes></topology></lab>`
+	if err := os.WriteFile(filepath.Join(labsDir, "campus.unl"), []byte(unlXML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sqliteQueryFn = func(ctx context.Context, dbPath, q string) (string, error) {
+		if strings.Contains(q, "FROM lab_sessions") && strings.Contains(q, "lab_session_id=12") {
+			return "/campus.unl", nil
+		}
+		return "", nil
+	}
+	svc.Snoop.Record("12", "1", "vunl1_0", "00:11:22:33:44:01", "10.10.1.1", "arp")
+	svc.Snoop.Record("12", "2", "vunl2_0", "00:11:22:33:44:02", "10.10.1.2", "dhcpv4")
+
+	_, rawRO, err := ps.Create("bob", "1", 2, false, pat.CreateRequest{Name: "ro", Preset: "read-only", ExpiresDays: 7})
+	if err != nil {
+		t.Fatalf("Create PAT: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v2/sessions/12/testbed?format=ansible", nil)
+	req.Header.Set("Authorization", "Bearer "+rawRO)
+	rec := httptest.NewRecorder()
+	svc.ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("ansible testbed status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "R1 ansible_host=10.10.1.1 ansible_network_os=iol") || !strings.Contains(body, "SW1 ansible_host=10.10.1.2 ansible_network_os=veos") {
+		t.Fatalf("expected populated ansible testbed, got:\n%s", body)
+	}
+
+	// PyATS format + SessionLabResolver hook
+	svc.SessionLabResolver = func(ctx context.Context, r *http.Request, sid string) (labspec.Lab, error) {
+		return labspec.Lab{Name: "HookLab", Nodes: []labspec.Node{{ID: "1", Name: "Core1", Template: "nxosv9k"}}}, nil
+	}
+	req2 := httptest.NewRequest(http.MethodGet, "/api/v2/sessions/12/testbed?format=pyats", nil)
+	req2.Header.Set("Authorization", "Bearer "+rawRO)
+	rec2 := httptest.NewRecorder()
+	svc.ServeHTTP(rec2, req2)
+	if rec2.Code != 200 || !strings.Contains(rec2.Body.String(), "Core1:") || !strings.Contains(rec2.Body.String(), "10.10.1.1") {
+		t.Fatalf("expected populated pyats testbed via resolver, got %d %s", rec2.Code, rec2.Body.String())
+	}
+
+	// Snoop-only fallback when SQLite & resolver have no lab.
+	svc.SessionLabResolver = nil
+	sqliteQueryFn = func(ctx context.Context, dbPath, q string) (string, error) { return "", nil }
+	req3 := httptest.NewRequest(http.MethodGet, "/api/v2/sessions/12/testbed?format=ansible", nil)
+	req3.Header.Set("Authorization", "Bearer "+rawRO)
+	rec3 := httptest.NewRecorder()
+	svc.ServeHTTP(rec3, req3)
+	if rec3.Code != 200 || !strings.Contains(rec3.Body.String(), "node-1 ansible_host=10.10.1.1") {
+		t.Fatalf("expected snoop fallback nodes, got %d %s", rec3.Code, rec3.Body.String())
+	}
+}
+
+func TestExecNodeCLIV2ResolvesTCPTelnetAndCloseStopsPCAP(t *testing.T) {
+	origSQL := sqliteQueryFn
+	defer func() { sqliteQueryFn = origSQL }()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, aerr := ln.Accept()
+			if aerr != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				_, _ = conn.Write([]byte("R1# "))
+				buf := make([]byte, 1024)
+				for {
+					n, rerr := conn.Read(buf)
+					if n > 0 && bytes.Contains(buf[:n], []byte("show version")) {
+						_, _ = conn.Write([]byte("show version\r\nCisco IOS\r\nR1# "))
+					}
+					if rerr != nil {
+						return
+					}
+				}
+			}(c)
+		}
+	}()
+
+	_, portStr, _ := net.SplitHostPort(ln.Addr().String())
+	sqliteQueryFn = func(ctx context.Context, dbPath, q string) (string, error) {
+		if strings.Contains(q, "FROM node_sessions") {
+			return portStr + "|1", nil
+		}
+		return "", nil
+	}
+
+	dir := t.TempDir()
+	ps, err := pat.NewStore(dir)
+	if err != nil {
+		t.Fatalf("pat.NewStore: %v", err)
+	}
+	ac := auth.NewClient("http://127.0.0.1:1", "")
+	ac.PATs = ps
+	svc := NewService("2.0.0-8.4.7", "http://127.0.0.1:1", dir, ac, ps)
+
+	_, rawAdmin, err := ps.Create("admin", "0", 1, true, pat.CreateRequest{Name: "adm", Preset: "full-admin", ExpiresDays: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v2/sessions/5/nodes/1/cli", strings.NewReader(`{"driver":"ios","commands":["show version"]}`))
+	req.Header.Set("Authorization", "Bearer "+rawAdmin)
+	rec := httptest.NewRecorder()
+	svc.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Cisco IOS") {
+		t.Fatalf("expected CLI execution over resolved TCP telnet target, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Start a PCAP capture and verify Service.Close() stops it cleanly.
+	cs, err := svc.PCAP.Start("5", "1", "lo", "icmp", 5, 60)
+	if err != nil || cs.State != "running" {
+		t.Fatalf("PCAP Start failed: cs=%+v err=%v", cs, err)
+	}
+	svc.Close()
+	if st, ok := svc.PCAP.Status("5", "1"); !ok || st.State == "running" {
+		t.Fatalf("expected PCAP stopped on Service.Close(), got %+v ok=%v", st, ok)
 	}
 }

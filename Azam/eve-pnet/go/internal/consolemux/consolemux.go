@@ -30,6 +30,7 @@ type Subscriber struct {
 	mgr      *Manager
 	key      string
 	closed   bool
+	chClosed bool
 	mu       sync.Mutex
 }
 
@@ -39,6 +40,30 @@ func (s *Subscriber) markDone() {
 			close(s.done)
 		}
 	})
+}
+
+func (s *Subscriber) trySend(cp []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.chClosed || s.closed {
+		return
+	}
+	select {
+	case <-s.done:
+	case s.Ch <- cp:
+	default:
+		// Slow subscriber drop guard: never stall upstream serial read or peer UI tabs.
+	}
+}
+
+func (s *Subscriber) closeChan() {
+	s.markDone()
+	s.mu.Lock()
+	if !s.chClosed {
+		s.chClosed = true
+		close(s.Ch)
+	}
+	s.mu.Unlock()
 }
 
 // Write sends bytes to the upstream serial line (blocked for read-only observers).
@@ -125,13 +150,7 @@ func (b *nodeBus) readLoop(key string) {
 			for _, sub := range subs {
 				cp := make([]byte, len(chunk))
 				copy(cp, chunk)
-				select {
-				case <-sub.done:
-					// Subscriber unsubscribed concurrently; skip without sending on closed channel.
-				case sub.Ch <- cp:
-				default:
-					// Slow subscriber drop guard: never stall upstream serial read or peer UI tabs.
-				}
+				sub.trySend(cp)
 			}
 		}
 		if err != nil {
@@ -159,8 +178,7 @@ func (b *nodeBus) closeAll() {
 		_ = conn.Close()
 	}
 	for _, s := range subs {
-		s.markDone()
-		close(s.Ch)
+		s.closeChan()
 	}
 }
 

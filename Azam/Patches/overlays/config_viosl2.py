@@ -195,7 +195,7 @@ def config_get(handler):
         print('ERROR: error waiting for "end" marker.')
         node_quit(handler)
         return False
-    config = handler.before.decode()
+    config = handler.before.decode('utf-8', errors='replace')
 
     # Manipulating the config
     config = re.sub('\r', '', config, flags=re.DOTALL)                                      # Unix style

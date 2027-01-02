@@ -31,8 +31,8 @@ jobs:
         id: validate
         run: |
           pnetctl --url "$PNETLAB_URL" --token "$PNETLAB_TOKEN" validate \
-            --spec "$LAB_SPEC" \
-            --junit junit-pnetlab.xml
+            -spec "$LAB_SPEC" \
+            -junit-file junit-pnetlab.xml
 
       - name: Upload JUnit XML & failure diagnostics
         if: always()

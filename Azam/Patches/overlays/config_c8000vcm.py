@@ -190,7 +190,7 @@ def cacert_read(handler):
         print('ERROR: error waiting for "#" prompt.')
         node_quit(handler)
         return False
-    prompt = prompt_of(handler.before.decode())
+    prompt = prompt_of(handler.before.decode('utf-8', errors='replace'))
     for command in CA_SOURCES:
         handler.sendline(command)
         try:
@@ -199,7 +199,7 @@ def cacert_read(handler):
             print('ERROR: error waiting for the "%s" prompt.' %(prompt))
             node_quit(handler)
             return False
-        blocks = pem_blocks(clean_output(handler.before.decode(), command))
+        blocks = pem_blocks(clean_output(handler.before.decode('utf-8', errors='replace'), command))
         if blocks:
             return blocks
     return []
@@ -300,7 +300,7 @@ def show_prompt(handler):
         print('ERROR: error waiting for "#" prompt.')
         node_quit(handler)
         return False
-    return prompt_of(handler.before.decode())
+    return prompt_of(handler.before.decode('utf-8', errors='replace'))
 
 def show_read(handler, prompt, command):
     handler.sendline(command)
@@ -310,7 +310,7 @@ def show_read(handler, prompt, command):
         print('ERROR: error waiting for the "%s" prompt.' %(prompt))
         node_quit(handler)
         return False
-    return clean_output(handler.before.decode(), command)
+    return clean_output(handler.before.decode('utf-8', errors='replace'), command)
 
 def strip_preamble(config):
     # IOS XE prints its own '% ...' messages (e.g. '% Error using the collection', 0-3 times
@@ -334,6 +334,17 @@ def sdwan_get(handler):
         print('ERROR: the running config is empty.')
         return False
     return config
+
+def unlock(filename):
+    # Remove the lock file
+    if not filename:
+        return
+    lock = '%s/.lock' %(os.path.dirname(filename))
+    if os.path.exists(lock):
+        try:
+            os.remove(lock)
+        except OSError:
+            pass
 
 def usage():
     print('Usage: %s <standard options>' %(sys.argv[0]))
@@ -417,16 +428,12 @@ def main(action, filename, port):
         print(type(e))
         print(e.args)
         print(e)
-        if filename:
-            _lk = '%s/.lock' % (os.path.dirname(filename))
-            if os.path.exists(_lk):
-                try:
-                    os.remove(_lk)
-                except OSError:
-                    pass
         if handler is not None:
             node_quit(handler)
         sys.exit(1)
+    finally:
+        if action == 'put' and filename:
+            unlock(filename)
 
 if __name__ == "__main__":
     action = None
@@ -489,12 +496,17 @@ if __name__ == "__main__":
     while (p.is_alive() and now() < end_before):
         time.sleep(1)
 
-    if p.is_alive():
+    timedout = p.is_alive()
+    if timedout:
         print('ERROR: timeout occurred.')
         p.terminate()
-        sys.exit(127)
+        p.join(5)
 
-    if p.exitcode != 0:
+    if action == 'put':
+        # Configured or not, the node is not being configured any more
+        unlock(filename)
+
+    if timedout or p.exitcode != 0:
         sys.exit(127)
 
     sys.exit(0)

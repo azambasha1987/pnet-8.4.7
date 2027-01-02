@@ -157,7 +157,7 @@ if [ -n "$PREV_PNET_VER" ] && [ "$CUR_PNET_VER" != "$PREV_PNET_VER" ]; then
     echo "$(date -Iseconds) [$MODE] pnetlab-go version changed ($PREV_PNET_VER -> $CUR_PNET_VER); purging stale pre-upgrade backups..." >> "$LOG_FILE"
     rm -f /usr/sbin/pnetlab-webd.backup-* /usr/sbin/pnetlab-webd.new /usr/sbin/pnetlab-webd.new.* /usr/sbin/pnetlab-webd.tmp_patch /usr/sbin/pnetlab-webd.tmp_patch.* 2>/dev/null || true
     rm -f /opt/unetlab/scripts/*.orig /opt/unetlab/config_scripts/*.orig /opt/ovf/*.orig /etc/logrotate.d/unetlab.orig 2>/dev/null || true
-    find /opt/unetlab/html -maxdepth 6 -type f \( -name '*.orig' -o -name '*.orig-satdisk' \) -delete 2>/dev/null || true
+    find /opt/unetlab/html -maxdepth 6 -type f \( -name '*.orig' -o -name '*.orig-satdisk' -o -name '*.bak-svg-opacity' \) -delete 2>/dev/null || true
 fi
 
 RC=0

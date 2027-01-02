@@ -16,7 +16,7 @@ pnetlab-validate:
   stage: validate
   script:
     - pnetctl --url "$PNETLAB_URL" --token "$PNETLAB_TOKEN" lab size "$LAB_SPEC"
-    - pnetctl --url "$PNETLAB_URL" --token "$PNETLAB_TOKEN" validate --spec "$LAB_SPEC" --junit junit-pnetlab.xml
+    - pnetctl --url "$PNETLAB_URL" --token "$PNETLAB_TOKEN" validate -spec "$LAB_SPEC" -junit-file junit-pnetlab.xml
   artifacts:
     when: always
     reports:

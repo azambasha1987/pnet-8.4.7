@@ -346,6 +346,21 @@ func hwsimWithFrame(msg, frame []byte) ([]byte, bool) {
 	return nil, false
 }
 
+func (rd *rangeDeauthState) pruneSessions(active map[string]bool) {
+	rd.mu.Lock()
+	defer rd.mu.Unlock()
+	for sid := range rd.bssidAP {
+		if !active[sid] {
+			delete(rd.bssidAP, sid)
+		}
+	}
+	for sid := range rd.lastSent {
+		if !active[sid] {
+			delete(rd.lastSent, sid)
+		}
+	}
+}
+
 func (rd *rangeDeauthState) observeAndCheck(session, srcNode string, rawMsg, frame []byte, rssiByAP func(apNode string) (float64, bool), sens float64) (string, []byte, bool) {
 	if len(frame) < 24 {
 		return "", nil, false
@@ -871,7 +886,12 @@ func runArbiter(ctx context.Context, cfg arbiterConfig, wstore *wirelessctl.Stor
 				activeMu.Unlock()
 			}(p, l)
 		}
+		activeSessions := make(map[string]bool)
+		for _, l := range active {
+			activeSessions[l.session] = true
+		}
 		activeMu.Unlock()
+		arb.deauth.pruneSessions(activeSessions)
 	}
 
 	scanOnce()

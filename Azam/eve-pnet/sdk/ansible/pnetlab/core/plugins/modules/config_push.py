@@ -73,6 +73,8 @@ result:
   type: raw
 """
 
+import urllib.parse
+
 try:
     from ansible.module_utils.basic import AnsibleModule
 except ImportError:
@@ -85,11 +87,13 @@ except ImportError:
 
 
 def execute(params):
+    driver = params.get("driver") or params.get("vendor", "auto")
     return run_module_spec(
         params,
         "POST",
-        "/api/v2/sessions/%s/nodes/%s/cli" % (params["session_id"], params["node_id"]),
-        {"commands": params["config_lines"], "vendor": params.get("vendor", "auto")},
+        "/api/v2/sessions/%s/nodes/%s/cli"
+        % (urllib.parse.quote(str(params["session_id"]), safe=""), urllib.parse.quote(str(params["node_id"]), safe="")),
+        {"commands": params["config_lines"], "driver": driver, "mode": "config"},
     )
 
 
@@ -101,7 +105,7 @@ def main():
         session_id=dict(type="str", required=True),
         node_id=dict(type="str", required=True),
         config_lines=dict(type="list", elements="str", required=True),
-        vendor=dict(type="str", required=False, default="auto"),
+        vendor=dict(type="str", required=False, default="auto", aliases=["driver"]),
     )
     module = AnsibleModule(argument_spec=argument_spec, supports_check_mode=False)
     try:

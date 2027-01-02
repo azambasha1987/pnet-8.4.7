@@ -17,8 +17,29 @@ class AsyncPNetLabClient:
     async def list_tokens(self, *, all_users: bool = False):
         return await asyncio.to_thread(self._sync.list_tokens, all_users=all_users)
 
-    async def run_cli(self, session_id: str, node_id: str, commands: list[str], **kwargs: Any):
-        return await asyncio.to_thread(self._sync.run_cli, session_id, node_id, commands, **kwargs)
+    async def run_cli(
+        self,
+        session_id: str,
+        node_id: str,
+        commands: list[str],
+        *,
+        vendor: str = "auto",
+        driver: str | None = None,
+        mode: str = "exec",
+        parse: str = "none",
+        async_mode: bool = False,
+    ):
+        return await asyncio.to_thread(
+            self._sync.run_cli,
+            session_id,
+            node_id,
+            commands,
+            vendor=vendor,
+            driver=driver,
+            mode=mode,
+            parse=parse,
+            async_mode=async_mode,
+        )
 
     async def size_lab(self, spec: str, fmt: str = "pnet-yaml", hosts=None):
         return await asyncio.to_thread(self._sync.size_lab, spec, fmt, hosts)

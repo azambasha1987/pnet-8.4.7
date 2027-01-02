@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"eve-pnet/internal/common"
+	"eve-pnet/internal/netem"
 )
 
 // BPFTemplates provides built-in quick capture filters matching & exceeding CML 2.11.
@@ -71,10 +72,13 @@ func NewManager(dir string) *Manager {
 	}
 }
 
-// ValidateBPF rejects shell metacharacters or oversized expressions.
+// ValidateBPF rejects shell metacharacters, leading option flags, or oversized expressions.
 func ValidateBPF(expr string) error {
 	if len(expr) > 256 {
 		return errors.New("BPF expression exceeds 256 characters")
+	}
+	if strings.HasPrefix(strings.TrimSpace(expr), "-") {
+		return errors.New("BPF expression cannot start with '-'")
 	}
 	if strings.ContainsAny(expr, ";|&`$\\\n\r\x00") {
 		return errors.New("BPF expression contains disallowed characters")
@@ -82,8 +86,31 @@ func ValidateBPF(expr string) error {
 	return nil
 }
 
+func validCaptureLinkID(lid string) bool {
+	if common.ValidNodeID(lid) || lid == "wifi" {
+		return true
+	}
+	if strings.HasPrefix(lid, "vunl") && netem.ValidateIface(lid) == nil {
+		return true
+	}
+	return false
+}
+
 // Start launches a bounded tcpdump capture on iface (or returns a stubbed record if dry).
 func (m *Manager) Start(sid, lid, iface, bpf string, maxPackets, maxTimeS int) (*Session, error) {
+	if !common.ValidNodeID(sid) {
+		return nil, errors.New("invalid session_id")
+	}
+	if !validCaptureLinkID(lid) {
+		return nil, errors.New("invalid link_id")
+	}
+	iface = strings.TrimSpace(iface)
+	if iface == "" {
+		return nil, errors.New("interface name is required")
+	}
+	if err := netem.ValidateIface(iface); err != nil {
+		return nil, err
+	}
 	if err := ValidateBPF(bpf); err != nil {
 		return nil, err
 	}
@@ -173,6 +200,22 @@ func (m *Manager) Stop(sid, lid string) (*Session, bool) {
 	cp := m.clone(s)
 	m.mu.Unlock()
 	return cp, true
+}
+
+// StopAll terminates all active captures cleanly (e.g. on service shutdown).
+func (m *Manager) StopAll() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now().Unix()
+	for _, s := range m.sessions {
+		if s.cancel != nil {
+			s.cancel()
+		}
+		if s.State == "running" {
+			s.State = "stopped"
+			s.StoppedAt = now
+		}
+	}
 }
 
 // Status returns metadata for a capture session.

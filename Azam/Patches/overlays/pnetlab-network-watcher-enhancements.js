@@ -1232,7 +1232,9 @@
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== 'Escape' || ev.defaultPrevented) return;
     var panel = document.querySelector('.pnq-nw-panel');
-    if (!panel || panel.offsetParent === null) return;
+    if (!panel || panel.hidden) return;
+    var pst = getComputedStyle(panel);
+    if (pst.display === 'none' || pst.visibility === 'hidden' || panel.getClientRects().length === 0) return;
     var active = document.activeElement;
     if (active && active.id === 'pnq-nw-flow-q' && active.value) {
       active.value = '';

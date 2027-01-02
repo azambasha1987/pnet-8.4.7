@@ -95,7 +95,7 @@ func (d *l3DS) Read(ctx context.Context, req datasource.ReadRequest, resp *datas
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	out, err := d.client.DoJSON(ctx, "GET", "/api/v2/sessions/"+m.SessionID.ValueString()+"/layer3_addresses", nil)
+	out, err := d.client.DoJSON(ctx, "GET", "/api/v2/sessions/"+url.PathEscape(m.SessionID.ValueString())+"/layer3_addresses", nil)
 	if err != nil {
 		resp.Diagnostics.AddError("L3 lookup failed", err.Error())
 		return
@@ -141,12 +141,12 @@ func (d *testbedDS) Read(ctx context.Context, req datasource.ReadRequest, resp *
 	if !m.Format.IsNull() && m.Format.ValueString() != "" {
 		fmtStr = m.Format.ValueString()
 	}
-	out, err := d.client.DoJSON(ctx, "GET", "/api/v2/sessions/"+m.SessionID.ValueString()+"/testbed?format="+url.QueryEscape(fmtStr), nil)
+	txt, err := d.client.DoText(ctx, "GET", "/api/v2/sessions/"+url.PathEscape(m.SessionID.ValueString())+"/testbed?format="+url.QueryEscape(fmtStr), "", "")
 	if err != nil {
 		resp.Diagnostics.AddError("Testbed fetch failed", err.Error())
 		return
 	}
-	m.ResultJSON = types.StringValue(marshalData(out))
+	m.ResultJSON = types.StringValue(marshalData(map[string]any{"data": map[string]any{"inventory": txt}}))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
@@ -177,7 +177,7 @@ func (d *wlLinksDS) Read(ctx context.Context, req datasource.ReadRequest, resp *
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	out, err := d.client.DoJSON(ctx, "GET", "/api/v2/wireless/links/"+m.SessionID.ValueString(), nil)
+	out, err := d.client.DoJSON(ctx, "GET", "/api/v2/wireless/links/"+url.PathEscape(m.SessionID.ValueString()), nil)
 	if err != nil {
 		resp.Diagnostics.AddError("Wireless links fetch failed", err.Error())
 		return
@@ -213,7 +213,7 @@ func (d *wlHeatDS) Read(ctx context.Context, req datasource.ReadRequest, resp *d
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	out, err := d.client.DoJSON(ctx, "GET", "/api/v2/wireless/heatmap/"+m.SessionID.ValueString(), nil)
+	out, err := d.client.DoJSON(ctx, "GET", "/api/v2/wireless/heatmap/"+url.PathEscape(m.SessionID.ValueString()), nil)
 	if err != nil {
 		resp.Diagnostics.AddError("Wireless heatmap fetch failed", err.Error())
 		return

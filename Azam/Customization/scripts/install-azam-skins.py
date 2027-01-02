@@ -216,12 +216,24 @@ def apply_or_check(root="/", default_skin=None, dry_run=False, check_mode=False)
                 import json, time
                 eve_skin_path = _rp(root, "/opt/unetlab/data/eve-pnet/studio-skin.json")
                 if os.path.isdir(os.path.dirname(eve_skin_path)):
-                    payload = json.dumps({
+                    existing = {}
+                    if os.path.isfile(eve_skin_path):
+                        try:
+                            loaded = json.load(open(eve_skin_path, "r", encoding="utf-8"))
+                            if isinstance(loaded, dict):
+                                existing = loaded
+                        except Exception:
+                            existing = {}
+                    data = {
                         "skin": resolved_skin,
                         "explicit": True,
                         "updated_by": "install-azam-skins.py",
                         "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                    }, indent=2) + "\n"
+                    }
+                    for k in ("login_layout", "login_halo"):
+                        if k in existing:
+                            data[k] = existing[k]
+                    payload = json.dumps(data, indent=2) + "\n"
                     _atomic_write(eve_skin_path, payload, 0o644, chown_www=False)
 
     css_ver = _sha8(CSS_SRC)
@@ -358,6 +370,7 @@ def apply_or_check(root="/", default_skin=None, dry_run=False, check_mode=False)
                     log(f"Installed custom icon: {dst_ic}", "APPLIED")
 
     # Enforce pruned icon list on live hosts (idempotent, reference-gated; survives pnetlab-go APT upgrades)
+    prune_ok = True
     prune_script = os.path.join(CUSTOM_DIR, "scripts", "prune-icons.py")
     if root == "/" and os.path.isdir("/opt/unetlab/html/images/icons") and os.path.isfile(prune_script):
         import subprocess
@@ -365,7 +378,8 @@ def apply_or_check(root="/", default_skin=None, dry_run=False, check_mode=False)
         rc = subprocess.run([sys.executable, prune_script, p_flag], check=False).returncode
         if rc != 0:
             ok = False
-    return ok if check_mode else True
+            prune_ok = False
+    return ok if check_mode else prune_ok
 
 
 def rollback(root="/", dry_run=False):
@@ -398,6 +412,32 @@ def rollback(root="/", dry_run=False):
         else:
             os.remove(skin_conf)
             log(f"Removed {skin_conf}", "ROLLBACK")
+
+    if root == "/":
+        eve_skin_path = _rp(root, "/opt/unetlab/data/eve-pnet/studio-skin.json")
+        if os.path.isfile(eve_skin_path):
+            if dry_run:
+                log(f"Would clear skin/explicit in {eve_skin_path}", "PLAN")
+            else:
+                import json, time
+                existing = {}
+                try:
+                    loaded = json.load(open(eve_skin_path, "r", encoding="utf-8"))
+                    if isinstance(loaded, dict):
+                        existing = loaded
+                except Exception:
+                    existing = {}
+                data = {
+                    "skin": "",
+                    "explicit": False,
+                    "updated_by": "install-azam-skins.py",
+                    "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                }
+                for k in ("login_layout", "login_halo"):
+                    if k in existing:
+                        data[k] = existing[k]
+                _atomic_write(eve_skin_path, json.dumps(data, indent=2) + "\n", 0o644, chown_www=False)
+                log(f"Cleared studio-skin.json skin/explicit: {eve_skin_path}", "ROLLBACK")
 
     if root == "/" and os.path.isdir(STAGE_DIR):
         if dry_run:

@@ -149,6 +149,36 @@ def sha256(path):
 def find_bundles(root):
     return sorted(glob.glob(os.path.join(root, "themes", "*", "islands", "js", "lab-shell.*.js")))
 
+def _sync_index_html_ver(bundle_path):
+    """Ensure themes/<theme>/index.html carries ?v=azam-<sha8> matching bundle_path."""
+    theme_dir = os.path.dirname(os.path.dirname(os.path.dirname(bundle_path)))
+    idx = os.path.join(theme_dir, "index.html")
+    if not os.path.isfile(idx):
+        return False
+    bname = os.path.basename(bundle_path)
+    ver = "azam-" + sha256(bundle_path)[:8]
+    with open(idx, "r", encoding="utf-8", errors="replace") as fh:
+        html = fh.read()
+    new_html = re.sub(
+        rf'({re.escape(bname)})(?:\?v=[^"\'\s<>]+)?',
+        rf'\1?v={ver}',
+        html,
+    )
+    if new_html == html:
+        return False
+    tmp = idx + ".tmp-svg-opacity"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(new_html.replace("\r\n", "\n"))
+    st = os.stat(idx)
+    os.chmod(tmp, st.st_mode & 0o777)
+    if hasattr(os, "chown"):
+        try:
+            os.chown(tmp, st.st_uid, st.st_gid)
+        except OSError:
+            pass
+    os.replace(tmp, idx)
+    return True
+
 def main():
     ap = argparse.ArgumentParser()
     g = ap.add_mutually_exclusive_group()
@@ -173,7 +203,19 @@ def main():
             if not os.path.isfile(bak):
                 print(f"SKIP_NO_BACKUP {b}")
                 continue
-            shutil.copy2(bak, b)
+            tmp = b + ".tmp-svg-opacity"
+            shutil.copy2(bak, tmp)
+            if os.path.exists(b):
+                st = os.stat(b)
+                os.chmod(tmp, st.st_mode & 0o777)
+                if hasattr(os, "chown"):
+                    try:
+                        os.chown(tmp, st.st_uid, st.st_gid)
+                    except OSError:
+                        pass
+            os.replace(tmp, b)
+            os.remove(bak)
+            _sync_index_html_ver(b)
             print(f"ROLLED_BACK {b} sha256={sha256(b)}")
             continue
 
@@ -187,6 +229,7 @@ def main():
             continue
 
         if already:
+            _sync_index_html_ver(b)
             print(f"ALREADY_PATCHED {b} sha256={sha256(b)}")
             continue
 
@@ -202,7 +245,7 @@ def main():
         for name, pat, repl, exp, chk in RULES:
             s = pat.sub(repl, s)
         tmp = b + ".tmp-svg-opacity"
-        with open(tmp, "w", encoding="utf-8") as fh:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(s)
         st = os.stat(b)
         os.chmod(tmp, st.st_mode & 0o777)
@@ -212,6 +255,7 @@ def main():
             except OSError:
                 pass
         os.replace(tmp, b)
+        _sync_index_html_ver(b)
         print(f"PATCHED {b} sha256={sha256(b)} backup={bak}")
     return rc
 

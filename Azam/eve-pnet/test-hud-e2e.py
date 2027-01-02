@@ -561,6 +561,19 @@ def run_dry_suite():
               const fltOut = drawer.querySelector('#ep-flt-res').textContent;
               if (!fltOut.includes('show bgp summary')) throw 'Active pane filter missed lines: ' + fltOut;
 
+              // Test switching 1x2 -> single hides inactive .ctab-pane elements and keeps active pane visible
+              document.querySelector('[data-split-mode="single"]').click();
+              await new Promise(r => setTimeout(r, 60));
+              if (document.getElementById('ep-split-grid')) throw 'Grid still present in single mode';
+              const panesHostAfter = document.querySelector('.ctabs-panes');
+              if (panesHostAfter.style.display === 'none') throw 'panesHost stayed hidden in single mode';
+              const hostPanes = Array.from(panesHostAfter.querySelectorAll('.ctab-pane')).filter(p => !p.dataset.epCapture);
+              const visiblePanes = hostPanes.filter(p => getComputedStyle(p).display !== 'none');
+              const hiddenPanes = hostPanes.filter(p => p.style.display === 'none');
+              if (visiblePanes.length !== 1 || hiddenPanes.length !== hostPanes.length - 1) {
+                throw `Expected 1 visible and ${hostPanes.length - 1} hidden panes after single switch, got visible=${visiblePanes.length} hidden=${hiddenPanes.length}`;
+              }
+
               return { ok: true, lightBg, solBg, pill, gridRight: Math.round(gr.right), drawerLeft: Math.round(dr.left) };
             })();
             """)

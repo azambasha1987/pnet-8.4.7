@@ -67,6 +67,8 @@ result:
   type: raw
 """
 
+import urllib.parse
+
 try:
     from ansible.module_utils.basic import AnsibleModule
 except ImportError:
@@ -80,7 +82,13 @@ except ImportError:
 
 def execute(params):
     fmt = params.get("format", "pnet-yaml")
-    return run_module_spec(params, "GET", "/api/v2/labs/%s/export?format=%s" % (params["lab_id"], fmt))
+    return run_module_spec(
+        params,
+        "GET",
+        "/api/v2/labs/%s/export?format=%s"
+        % (urllib.parse.quote(str(params["lab_id"]), safe=""), urllib.parse.quote(str(fmt), safe="")),
+        expect_json=False,
+    )
 
 
 def main():

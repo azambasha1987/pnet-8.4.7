@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 )
@@ -47,4 +48,41 @@ func TestSSEAndHMACWebhook(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for webhook delivery")
 	}
+}
+
+func TestConcurrentPublishAndUnsubscribeNoPanic(t *testing.T) {
+	bus := NewBus(t.TempDir())
+	var wg sync.WaitGroup
+	stop := make(chan struct{})
+
+	for p := 0; p < 4; p++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					bus.Publish("wireless.roam", "1", map[string]any{"n": 1})
+				}
+			}
+		}()
+	}
+
+	for s := 0; s < 4; s++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 100; i++ {
+				_, _, unsub := bus.Subscribe("wireless.", "1")
+				unsub()
+				unsub() // idempotent double close check
+			}
+		}()
+	}
+
+	time.Sleep(50 * time.Millisecond)
+	close(stop)
+	wg.Wait()
 }

@@ -416,6 +416,7 @@
     var q = topModal.querySelector('.pi-enh-q');
     if (document.activeElement === q && q && q.value) {
       q.value = '';
+      topModal.dataset.piQuery = '';
       applyRowFilters(topModal);
       ev.preventDefault();
       return;

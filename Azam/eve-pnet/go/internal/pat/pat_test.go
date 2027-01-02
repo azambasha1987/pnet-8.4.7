@@ -136,3 +136,33 @@ func TestPATLifecycleAndSecurity(t *testing.T) {
 		t.Fatal("revoked token must fail immediately")
 	}
 }
+
+func TestRequiredScopeExactMCPPath(t *testing.T) {
+	if got := RequiredScope("POST", "/mcp"); got != "sessions:exec" {
+		t.Fatalf("RequiredScope(POST, /mcp) = %q, want sessions:exec", got)
+	}
+	if got := RequiredScope("POST", "/mcp/"); got != "sessions:exec" {
+		t.Fatalf("RequiredScope(POST, /mcp/) = %q, want sessions:exec", got)
+	}
+
+	st, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	defer st.Close()
+	_, rawExec, err := st.Create("alice", "1", 2, false, CreateRequest{
+		Name:        "mcp-exec",
+		Scopes:      []string{"sessions:exec"},
+		ExpiresDays: 7,
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	rec, err := st.Verify(rawExec)
+	if err != nil {
+		t.Fatalf("Verify: %v", err)
+	}
+	if ev := st.Evaluate(rec, "POST", "/mcp", "", "127.0.0.1"); !ev.Allowed || ev.RequiredScope != "sessions:exec" {
+		t.Fatalf("expected sessions:exec PAT allowed on POST /mcp, got %+v", ev)
+	}
+}
