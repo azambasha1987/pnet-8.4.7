@@ -1759,6 +1759,1130 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
             log(f"{dj_p}: TinyLinux description clean.", "FIXED")
             ok_count += 1
 
+    def _patch_host_text_file(path, marker_ok, label, transform_fn, is_python=False, default_mode=0o755, post_fn=None):
+        nonlocal ok_count, fail_count
+        if not os.path.isfile(path):
+            return
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            src = fh.read()
+        if marker_ok(src):
+            if check_mode:
+                log(f"{path}: {label} already applied.", "FIXED")
+            ok_count += 1
+            return
+        if check_mode:
+            log(f"{path}: missing {label} (--check failed).", "WARN")
+            fail_count += 1
+            return
+        if dry_run:
+            log(f"Would apply {label} to {path} (Dry Run).", "APPLIED")
+            ok_count += 1
+            return
+        new_src = transform_fn(src)
+        if new_src is None or new_src == src:
+            log(f"{path}: anchor mismatch for {label}; skipped cleanly.", "WARN")
+            fail_count += 1
+            return
+        if is_python:
+            try:
+                compile(new_src, path, "exec")
+            except SyntaxError as exc:
+                log(f"{path}: {label} failed compile check ({exc}); skipped cleanly.", "WARN")
+                fail_count += 1
+                return
+        if not os.path.exists(path + ".orig"):
+            shutil.copy2(path, path + ".orig")
+        mode = (os.stat(path).st_mode & 0o777) or default_mode
+        _atomic_write_text(path, new_src.replace("\r\n", "\n"), mode)
+        if post_fn is not None:
+            post_fn()
+        log(f"Applied {label} to {path}.", "APPLIED")
+        ok_count += 1
+
+    # 15m. pnet-pushconfig.py: preserve sub-mode `exit` and banner blocks (Bug 47)
+    def _tf_pushconfig(src):
+        old_blk = (
+            '        for raw in config_text.replace("\\r", "").split("\\n"):\n'
+            '            line = raw.rstrip()\n'
+            '            if line == "" or line.lstrip().startswith("!"):\n'
+            '                continue\n'
+            '            if line.strip() in ("end", "exit"):           # we close out ourselves\n'
+            '                continue\n'
+            '            self.send(line)\n'
+            '            self._pump(0.12)                               # pace + soak echo/errors\n'
+            '            tail = bytes(self.buf).decode("utf-8", "replace")\n'
+            '            if "% Invalid input" in tail or "% Incomplete command" in tail or \\\n'
+            '               "% Ambiguous command" in tail:\n'
+            '                errors.append(line + "  ->  " + tail.strip().splitlines()[-1][:120])\n'
+        )
+        new_blk = (
+            '        _banner_re = re.compile(\n'
+            '            r"^\\s*banner\\s+(?:motd|login|exec|incoming|slip-ppp)\\s+(\\^[A-Za-z]|\\S)(.*)$",\n'
+            '            re.I,\n'
+            '        )\n'
+            '        _submode_re = re.compile(rb"\\(config(-[^)\\r\\n]+)?\\)#\\s*$")\n'
+            '        banner_delim = None\n'
+            '        at_submode = False\n'
+            '        for raw in config_text.replace("\\r", "").split("\\n"):\n'
+            '            line = raw.rstrip()\n'
+            '            if banner_delim is not None:\n'
+            '                self.send(raw.rstrip("\\r\\n"))\n'
+            '                self._pump(0.08)\n'
+            '                if banner_delim in line or (\n'
+            '                    banner_delim.upper() == "^C" and ("\\x03" in line or "^C" in line)\n'
+            '                ):\n'
+            '                    banner_delim = None\n'
+            '                continue\n'
+            '            if line == "" or line.lstrip().startswith("!"):\n'
+            '                continue\n'
+            '            stripped_lc = line.strip().lower()\n'
+            '            if stripped_lc == "end":\n'
+            '                continue\n'
+            '            if stripped_lc == "exit":\n'
+            '                m_sub = _submode_re.search(bytes(self.buf[-160:]))\n'
+            '                if m_sub is None:\n'
+            '                    self._pump(0.12)\n'
+            '                    m_sub = _submode_re.search(bytes(self.buf[-160:]))\n'
+            '                if m_sub is not None:\n'
+            '                    at_submode = bool(m_sub.group(1))\n'
+            '                if not at_submode:\n'
+            '                    continue\n'
+            '            mb = _banner_re.match(line)\n'
+            '            if mb:\n'
+            '                delim, rest = mb.group(1), mb.group(2)\n'
+            '                if delim not in rest and not (\n'
+            '                    delim.upper() == "^C" and ("\\x03" in rest or "^C" in rest)\n'
+            '                ):\n'
+            '                    banner_delim = delim\n'
+            '            self.send(line)\n'
+            '            self._pump(0.12)                               # pace + soak echo/errors\n'
+            '            m_sub = _submode_re.search(bytes(self.buf[-160:]))\n'
+            '            if m_sub is not None:\n'
+            '                at_submode = bool(m_sub.group(1))\n'
+            '            tail = bytes(self.buf).decode("utf-8", "replace")\n'
+            '            if "% Invalid input" in tail or "% Incomplete command" in tail or \\\n'
+            '               "% Ambiguous command" in tail:\n'
+            '                errors.append(line + "  ->  " + tail.strip().splitlines()[-1][:120])\n'
+        )
+        if old_blk not in src:
+            return None
+        return src.replace(old_blk, new_blk, 1)
+
+    _patch_host_text_file(
+        "/opt/unetlab/scripts/pnet-pushconfig.py",
+        lambda s: "banner_delim" in s,
+        "pnet-pushconfig.py sub-mode exit & banner preservation (Bug 47)",
+        _tf_pushconfig,
+        is_python=True,
+    )
+
+    # 15n. pnet-showcmd.py: iterate all candidate (user, password) pairs in to_exec/to_cli (Bug 48)
+    def _tf_showcmd(src):
+        old_exec = (
+            '        sent_user = False\n'
+            '        while time.time() < deadline:\n'
+            '            idx = self.expect([_USER_RE, _PASS_RE, _PROMPT_RE,\n'
+            '                               re.compile(rb"(?i)login invalid|"\n'
+            '                                          rb"authentication failed"),\n'
+            '                               _SETUP_RE] + ([_TCL_RE] if self.limit else []),\n'
+            '                              timeout=8)\n'
+            '            if self.limit and idx in (0, 1):\n'
+            '                self.asked_login += 1\n'
+            '                if self.asked_login > 6 or _BAD_PASS_RE.search(bytes(self.buf[-512:])):\n'
+            '                    return False\n'
+            '            if idx == 0:\n'
+            '                self.send(users[0] if users else "cisco")\n'
+            '                sent_user = True\n'
+            '            elif idx == 1:\n'
+            '                self.send(passwords[0] if passwords else "cisco")\n'
+            '            elif idx == 2:\n'
+            '                if self.limit and _TCL_RE.search(bytes(self.buf[-160:])):\n'
+            '                    return self._at_tcl()\n'
+            '                return self._enter_enable(passwords)\n'
+            '            elif idx == 5:\n'
+            '                return self._at_tcl()\n'
+            '            elif idx == 3:\n'
+            '                return False                           # creds rejected\n'
+        )
+        new_exec = (
+            '        u_list = list(users) if users else ["cisco"]\n'
+            '        p_list = list(passwords) if passwords else ["cisco"]\n'
+            '        pairs = [(u, p) for u in u_list for p in p_list]\n'
+            '        max_login_asks = max(6, len(pairs) * 2 + 2)\n'
+            '        pair_idx = 0\n'
+            '        saw_user_prompt = False\n'
+            '        sent_pass_for_pair = False\n'
+            '        pw_only_idx = 0\n'
+            '        while time.time() < deadline:\n'
+            '            idx = self.expect([_USER_RE, _PASS_RE, _PROMPT_RE,\n'
+            '                               re.compile(rb"(?i)login invalid|"\n'
+            '                                          rb"authentication failed"),\n'
+            '                               _SETUP_RE] + ([_TCL_RE] if self.limit else []),\n'
+            '                              timeout=8)\n'
+            '            if self.limit and idx in (0, 1):\n'
+            '                self.asked_login += 1\n'
+            '                if self.asked_login > max_login_asks or _BAD_PASS_RE.search(bytes(self.buf[-512:])):\n'
+            '                    return False\n'
+            '            if idx == 0:\n'
+            '                if sent_pass_for_pair:\n'
+            '                    pair_idx += 1\n'
+            '                    sent_pass_for_pair = False\n'
+            '                if pair_idx >= len(pairs):\n'
+            '                    return False\n'
+            '                saw_user_prompt = True\n'
+            '                if not self.limit:\n'
+            '                    self.asked_login += 1\n'
+            '                self.send(pairs[pair_idx][0])\n'
+            '            elif idx == 1:\n'
+            '                if not self.limit:\n'
+            '                    self.asked_login += 1\n'
+            '                if saw_user_prompt:\n'
+            '                    if sent_pass_for_pair:\n'
+            '                        pair_idx += 1\n'
+            '                    if pair_idx >= len(pairs):\n'
+            '                        return False\n'
+            '                    sent_pass_for_pair = True\n'
+            '                    self.send(pairs[pair_idx][1])\n'
+            '                else:\n'
+            '                    if pw_only_idx >= len(p_list):\n'
+            '                        return False\n'
+            '                    self.send(p_list[pw_only_idx])\n'
+            '                    pw_only_idx += 1\n'
+            '            elif idx == 2:\n'
+            '                if self.limit and _TCL_RE.search(bytes(self.buf[-160:])):\n'
+            '                    return self._at_tcl()\n'
+            '                return self._enter_enable(passwords)\n'
+            '            elif idx == 5:\n'
+            '                return self._at_tcl()\n'
+            '            elif idx == 3:\n'
+            '                if saw_user_prompt:\n'
+            '                    if pair_idx + 1 >= len(pairs):\n'
+            '                        return False\n'
+            '                elif pw_only_idx >= len(p_list):\n'
+            '                    return False\n'
+            '                self.buf = bytearray()\n'
+        )
+        old_cli = (
+            '        while time.time() < deadline:\n'
+            '            if idx < 0:\n'
+            '                idx = self.expect(refusals + [_DENIED_RE, user_re, _PASS_RE, prompt],\n'
+            '                                  timeout=8)\n'
+            '            if idx == 0:\n'
+            '                self.code, self.reason = "first_boot", "the device is at its first-boot setup"\n'
+            '                return False\n'
+            '            if idx in (1, 2):\n'
+            '                self.code, self.reason = "level", "the console is not at the CLI prompt"\n'
+            '                return False\n'
+            '            if idx == 3:\n'
+            '                self.code, self.reason = "login", "login failed"\n'
+            '                return False\n'
+            '            if idx in (4, 5):\n'
+            '                self.asked_login += 1\n'
+            '                if self.asked_login > 6:\n'
+            '                    self.code, self.reason = "login", "login failed"\n'
+            '                    return False\n'
+            '                if idx == 4:\n'
+            '                    self.send(users[0] if users else "admin")\n'
+            '                else:\n'
+            '                    self.send(passwords[0] if passwords else "cisco")\n'
+            '            elif idx == 6:\n'
+            '                self.config_mode = bool(config_re and config_re.search(\n'
+            '                    bytes(self.buf[-160:])))\n'
+            '                return self._paging_off(prompt)\n'
+        )
+        new_cli = (
+            '        u_list = list(users) if users else ["admin"]\n'
+            '        p_list = list(passwords) if passwords else ["cisco"]\n'
+            '        pairs = [(u, p) for u in u_list for p in p_list]\n'
+            '        max_login_asks = max(6, len(pairs) * 2 + 2)\n'
+            '        pair_idx = 0\n'
+            '        saw_user_prompt = False\n'
+            '        sent_pass_for_pair = False\n'
+            '        pw_only_idx = 0\n'
+            '        while time.time() < deadline:\n'
+            '            if idx < 0:\n'
+            '                idx = self.expect(refusals + [user_re, _PASS_RE, prompt, _DENIED_RE],\n'
+            '                                  timeout=8)\n'
+            '            if idx == 0:\n'
+            '                self.code, self.reason = "first_boot", "the device is at its first-boot setup"\n'
+            '                return False\n'
+            '            if idx in (1, 2):\n'
+            '                self.code, self.reason = "level", "the console is not at the CLI prompt"\n'
+            '                return False\n'
+            '            if idx == 6:\n'
+            '                if saw_user_prompt:\n'
+            '                    if pair_idx + 1 >= len(pairs):\n'
+            '                        self.code, self.reason = "login", "login failed"\n'
+            '                        return False\n'
+            '                elif pw_only_idx >= len(p_list):\n'
+            '                    self.code, self.reason = "login", "login failed"\n'
+            '                    return False\n'
+            '                self.buf = bytearray()\n'
+            '            elif idx in (3, 4):\n'
+            '                self.asked_login += 1\n'
+            '                if self.asked_login > max_login_asks:\n'
+            '                    self.code, self.reason = "login", "login failed"\n'
+            '                    return False\n'
+            '                if idx == 3:\n'
+            '                    if sent_pass_for_pair:\n'
+            '                        pair_idx += 1\n'
+            '                        sent_pass_for_pair = False\n'
+            '                    if pair_idx >= len(pairs):\n'
+            '                        self.code, self.reason = "login", "login failed"\n'
+            '                        return False\n'
+            '                    saw_user_prompt = True\n'
+            '                    self.send(pairs[pair_idx][0])\n'
+            '                else:\n'
+            '                    if saw_user_prompt:\n'
+            '                        if sent_pass_for_pair:\n'
+            '                            pair_idx += 1\n'
+            '                        if pair_idx >= len(pairs):\n'
+            '                            self.code, self.reason = "login", "login failed"\n'
+            '                            return False\n'
+            '                        sent_pass_for_pair = True\n'
+            '                        self.send(pairs[pair_idx][1])\n'
+            '                    else:\n'
+            '                        if pw_only_idx >= len(p_list):\n'
+            '                            self.code, self.reason = "login", "login failed"\n'
+            '                            return False\n'
+            '                        self.send(p_list[pw_only_idx])\n'
+            '                        pw_only_idx += 1\n'
+            '            elif idx == 5:\n'
+            '                self.config_mode = bool(config_re and config_re.search(\n'
+            '                    bytes(self.buf[-160:])))\n'
+            '                return self._paging_off(prompt)\n'
+        )
+        if old_exec not in src or old_cli not in src:
+            return None
+        return src.replace(old_exec, new_exec, 1).replace(old_cli, new_cli, 1)
+
+    _patch_host_text_file(
+        "/opt/unetlab/scripts/pnet-showcmd.py",
+        lambda s: "max_login_asks" in s,
+        "pnet-showcmd.py multi-user/password credential rotation (Bug 48)",
+        _tf_showcmd,
+        is_python=True,
+    )
+
+    # 15o. simwifi-hub.py: RF walls + per-node TX power parity with airhandler.py (Bug 49)
+    def _tf_simwifi(src):
+        old_rssi = (
+            'def rssi_from_px(dpx):\n'
+            '    dm = max(1.0, dpx * RF["M_PER_PX"])\n'
+            '    return RF["TX_DBM"] - (RF["PL0"] + 10.0 * RF["N"] * math.log10(dm))\n'
+        )
+        new_rssi = (
+            'WALL_MAX = 64\n'
+            'POS_LIMIT = 1e6\n'
+            '\n'
+            '\n'
+            'def rssi_from_px(dpx, tx_dbm=None):\n'
+            '    dm = max(1.0, dpx * RF["M_PER_PX"])\n'
+            '    tx = RF["TX_DBM"] if tx_dbm is None else float(tx_dbm)\n'
+            '    return tx - (RF["PL0"] + 10.0 * RF["N"] * math.log10(dm))\n'
+            '\n'
+            '\n'
+            'def side(px, py, qx, qy, rx, ry):\n'
+            '    d = (qx - px) * (ry - py) - (qy - py) * (rx - px)\n'
+            '    return (d > 0) - (d < 0)\n'
+            '\n'
+            '\n'
+            'def crosses(wall, ax, ay, bx, by):\n'
+            '    x1, y1, x2, y2 = wall[:4]\n'
+            '    if (x2, y2) < (x1, y1):\n'
+            '        x1, y1, x2, y2 = x2, y2, x1, y1\n'
+            '    if (bx, by) < (ax, ay):\n'
+            '        ax, ay, bx, by = bx, by, ax, ay\n'
+            '    return (side(ax, ay, bx, by, x1, y1) * side(ax, ay, bx, by, x2, y2) < 0\n'
+            '            and side(x1, y1, x2, y2, ax, ay) * side(x1, y1, x2, y2, bx, by) < 0)\n'
+            '\n'
+            '\n'
+            'def _read_plain_json(sdir, name):\n'
+            '    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)\n'
+            '    dfd = os.open(sdir, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0))\n'
+            '    try:\n'
+            '        fd = os.open(name, flags, dir_fd=dfd)\n'
+            '    finally:\n'
+            '        os.close(dfd)\n'
+            '    try:\n'
+            '        st = os.fstat(fd)\n'
+            '        if not stat.S_ISREG(st.st_mode):\n'
+            '            raise OSError("%s is not a plain file" % name)\n'
+            '        data = os.read(fd, POS_MAX + 1)\n'
+            '    finally:\n'
+            '        os.close(fd)\n'
+            '    if len(data) > POS_MAX:\n'
+            '        raise ValueError("%s exceeds %d bytes" % (name, POS_MAX))\n'
+            '    return json.loads(data)\n'
+        )
+        old_range = (
+            'class Range:\n'
+            '    """Per-session opt-in range check, positions cached by file mtime."""\n'
+            '\n'
+            '    def __init__(self):\n'
+            '        self._lock = threading.Lock()\n'
+            '        self._cache = {}     # session -> (checked_at, mtime, {node: (x, y)})\n'
+            '\n'
+            '    def _positions(self, session):\n'
+            '        now = time.monotonic()\n'
+            '        with self._lock:\n'
+            '            c = self._cache.get(session)\n'
+            '            if c and now - c[0] < SCAN_INTERVAL:\n'
+            '                return c[2]\n'
+            '        sdir = "%s/%s" % (BASE, session)\n'
+            '        pos, mtime = {}, None\n'
+            '        if os.path.exists(sdir + "/airduct-rf"):\n'
+            '            try:\n'
+            '                mtime = os.path.getmtime(sdir + "/airduct-pos.json")\n'
+            '            except OSError:\n'
+            '                mtime = None\n'
+            '        if mtime is not None:\n'
+            '            if c and c[1] == mtime:\n'
+            '                pos = c[2]\n'
+            '            else:\n'
+            '                try:\n'
+            '                    with open(sdir + "/airduct-pos.json") as f:\n'
+            '                        raw = json.loads(f.read(POS_MAX))\n'
+            '                    for k, v in (raw.items() if isinstance(raw, dict) else ()):\n'
+            '                        if isinstance(v, (list, tuple)) and len(v) >= 2:\n'
+            '                            pos[str(k)] = (float(v[0]), float(v[1]))\n'
+            '                except Exception as e:\n'
+            '                    log("positions s=%s unreadable: %s" % (session, e))\n'
+            '                    pos = {}\n'
+            '        with self._lock:\n'
+            '            self._cache[session] = (now, mtime, pos)\n'
+            '        return pos\n'
+            '\n'
+            '    def hears(self, session, src, dst):\n'
+            '        pos = self._positions(session)\n'
+            '        a, b = pos.get(src), pos.get(dst)\n'
+            '        if a is None or b is None:\n'
+            '            return True\n'
+            '        p = deliver_prob(rssi_from_px(math.hypot(a[0] - b[0], a[1] - b[1])))\n'
+            '        return p >= 1.0 or (p > 0.0 and random.random() < p)\n'
+        )
+        new_range = (
+            'class Range:\n'
+            '    """Per-session opt-in range check with per-node TX power and RF walls."""\n'
+            '\n'
+            '    def __init__(self):\n'
+            '        self._lock = threading.Lock()\n'
+            '        self._cache = {}     # session -> (checked_at, pos_mtime, walls_mtime, pos, walls, loss_cache)\n'
+            '\n'
+            '    def _state(self, session):\n'
+            '        now = time.monotonic()\n'
+            '        with self._lock:\n'
+            '            c = self._cache.get(session)\n'
+            '            if c and now - c[0] < SCAN_INTERVAL:\n'
+            '                return c[3], c[4], c[5]\n'
+            '        sdir = "%s/%s" % (BASE, session)\n'
+            '        pos, walls, loss_cache = {}, (), {}\n'
+            '        pmtime, wmtime = None, None\n'
+            '        if os.path.exists(sdir + "/airduct-rf"):\n'
+            '            try:\n'
+            '                pmtime = os.path.getmtime(sdir + "/airduct-pos.json")\n'
+            '            except OSError:\n'
+            '                pmtime = None\n'
+            '            try:\n'
+            '                wmtime = os.path.getmtime(sdir + "/airduct-walls.json")\n'
+            '            except OSError:\n'
+            '                wmtime = None\n'
+            '        if pmtime is not None:\n'
+            '            if c and c[1] == pmtime and c[2] == wmtime:\n'
+            '                pos, walls, loss_cache = c[3], c[4], c[5]\n'
+            '            else:\n'
+            '                try:\n'
+            '                    raw = _read_plain_json(sdir, "airduct-pos.json")\n'
+            '                    for k, v in (raw.items() if isinstance(raw, dict) else ()):\n'
+            '                        if isinstance(v, (list, tuple)) and len(v) >= 2:\n'
+            '                            x, y = float(v[0]), float(v[1])\n'
+            '                            if abs(x) <= POS_LIMIT and abs(y) <= POS_LIMIT:\n'
+            '                                dbm = v[2] if len(v) > 2 else None\n'
+            '                                if type(dbm) is int and 1 <= dbm <= 30:\n'
+            '                                    pos[str(k)] = (x, y, dbm)\n'
+            '                                else:\n'
+            '                                    pos[str(k)] = (x, y)\n'
+            '                except Exception as e:\n'
+            '                    log("positions s=%s unreadable: %s" % (session, e))\n'
+            '                    pos = {}\n'
+            '                if wmtime is not None:\n'
+            '                    try:\n'
+            '                        wraw = _read_plain_json(sdir, "airduct-walls.json")\n'
+            '                        parsed_w = []\n'
+            '                        for w in (wraw if isinstance(wraw, list) else ()):\n'
+            '                            if (isinstance(w, list) and len(w) == 5\n'
+            '                                    and all(type(val) in (int, float) and abs(val) <= 2 * POS_LIMIT for val in w[:4])\n'
+            '                                    and type(w[4]) is int and 1 <= w[4] <= 60):\n'
+            '                                parsed_w.append(tuple(w))\n'
+            '                                if len(parsed_w) == WALL_MAX:\n'
+            '                                    break\n'
+            '                        walls = tuple(parsed_w)\n'
+            '                    except Exception as e:\n'
+            '                        log("walls s=%s unreadable: %s" % (session, e))\n'
+            '                        walls = ()\n'
+            '        with self._lock:\n'
+            '            self._cache[session] = (now, pmtime, wmtime, pos, walls, loss_cache)\n'
+            '        return pos, walls, loss_cache\n'
+            '\n'
+            '    def _positions(self, session):\n'
+            '        return self._state(session)[0]\n'
+            '\n'
+            '    def hears(self, session, src, dst):\n'
+            '        pos, walls, loss_cache = self._state(session)\n'
+            '        a, b = pos.get(src), pos.get(dst)\n'
+            '        if a is None or b is None:\n'
+            '            return True\n'
+            '        tx_dbm = a[2] if len(a) > 2 else None\n'
+            '        wall_loss = 0\n'
+            '        if walls:\n'
+            '            key = (src, dst) if src < dst else (dst, src)\n'
+            '            with self._lock:\n'
+            '                wall_loss = loss_cache.get(key)\n'
+            '            if wall_loss is None:\n'
+            '                p0, q0 = pos[key[0]], pos[key[1]]\n'
+            '                wall_loss = sum(w[4] for w in walls if crosses(w, p0[0], p0[1], q0[0], q0[1]))\n'
+            '                with self._lock:\n'
+            '                    loss_cache[key] = wall_loss\n'
+            '        rssi = rssi_from_px(math.hypot(a[0] - b[0], a[1] - b[1]), tx_dbm) - wall_loss\n'
+            '        p = deliver_prob(rssi)\n'
+            '        return p >= 1.0 or (p > 0.0 and random.random() < p)\n'
+        )
+        if old_rssi not in src or old_range not in src:
+            return None
+        return src.replace(old_rssi, new_rssi, 1).replace(old_range, new_range, 1)
+
+    _patch_host_text_file(
+        "/opt/unetlab/scripts/simwifi-hub.py",
+        lambda s: "airduct-walls.json" in s,
+        "simwifi-hub.py RF walls and per-node TX power (Bug 49)",
+        _tf_simwifi,
+        is_python=True,
+    )
+
+    # 15p. vwifi-spy-capture.py: 16B header-only netlink, mid-frame timeout retry, size/idle caps (Bug 50)
+    def _tf_vwifi(src):
+        old_mtu = "MTU = 65535\n"
+        new_mtu = (
+            "MTU = 65535\n"
+            'CAPTURE_MAX = int(os.environ.get("VWIFI_CAPTURE_MAX", str(256 * 1024 * 1024)))\n'
+            'CAPTURE_IDLE = float(os.environ.get("VWIFI_CAPTURE_IDLE", "300"))\n'
+        )
+        old_recv = (
+            'def recv_exact(sock, n):\n'
+            '    buf = bytearray()\n'
+            '    while len(buf) < n:\n'
+            '        try:\n'
+            '            chunk = sock.recv(n - len(buf))\n'
+            '        except socket.timeout:\n'
+            '            return None            # caller re-checks the marker\n'
+            '        if not chunk:\n'
+            '            return b""             # peer closed\n'
+            '        buf += chunk\n'
+            '    return bytes(buf)\n'
+        )
+        new_recv = (
+            'def recv_exact(sock, n, marker=None, idle_limit=None, last_rx=None):\n'
+            '    if n <= 0:\n'
+            '        return b""\n'
+            '    buf = bytearray()\n'
+            '    while len(buf) < n:\n'
+            '        try:\n'
+            '            chunk = sock.recv(n - len(buf))\n'
+            '        except socket.timeout:\n'
+            '            if not buf:\n'
+            '                return None        # caller re-checks marker/idle\n'
+            '            if marker is not None and not os.path.exists(marker):\n'
+            '                return b""\n'
+            '            if idle_limit is not None and idle_limit > 0 and last_rx is not None:\n'
+            '                if time.monotonic() - last_rx >= idle_limit:\n'
+            '                    return b""\n'
+            '            continue               # retry mid-frame read while armed\n'
+            '        if not chunk:\n'
+            '            return b""             # peer closed\n'
+            '        buf += chunk\n'
+            '    return bytes(buf)\n'
+        )
+        old_loop = (
+            '    frames = 0\n'
+            '    try:\n'
+            '        while True:\n'
+            '            if not os.path.exists(a.marker):\n'
+            '                break\n'
+            '            pb = recv_exact(sock, 1)            # TPower (s8)\n'
+            '            if pb is None:\n'
+            '                continue                        # idle timeout -> loop re-checks marker\n'
+            '            if pb == b"":\n'
+            '                break                           # peer closed\n'
+            '            hdr = recv_exact(sock, NLMSG_HDRLEN)\n'
+            '            if not hdr:\n'
+            '                break\n'
+            '            nlmsg_len = struct.unpack_from("<I", hdr, 0)[0]\n'
+            '            if nlmsg_len < NLMSG_HDRLEN or nlmsg_len > MTU:\n'
+            '                break                           # desync / bad length\n'
+            '            rest = recv_exact(sock, nlmsg_len - NLMSG_HDRLEN)\n'
+            '            if not rest:\n'
+            '                break\n'
+            '            frame = parse_hwsim_frame(hdr + rest)\n'
+            '            if frame:\n'
+            '                pcap.write(frame)\n'
+            '                frames += 1\n'
+            '    except Exception as e:                      # noqa: BLE001\n'
+            '        log("loop error: %s" % e)\n'
+            '    finally:\n'
+            '        pcap.close()\n'
+            '        try:\n'
+            '            sock.close()\n'
+            '        except OSError:\n'
+            '            pass\n'
+            '        log("capture STOP (%d frames)" % frames)\n'
+        )
+        new_loop = (
+            '    frames = 0\n'
+            '    written = 24\n'
+            '    last_rx = time.monotonic()\n'
+            '    stop_reason = ""\n'
+            '    try:\n'
+            '        while True:\n'
+            '            if not os.path.exists(a.marker):\n'
+            '                break\n'
+            '            if CAPTURE_IDLE > 0 and time.monotonic() - last_rx >= CAPTURE_IDLE:\n'
+            '                stop_reason = "idle"\n'
+            '                log("idle timeout (%ss); stopping capture" % CAPTURE_IDLE)\n'
+            '                break\n'
+            '            pb = recv_exact(sock, 1, a.marker, CAPTURE_IDLE, last_rx)  # TPower (s8)\n'
+            '            if pb is None:\n'
+            '                continue                        # idle timeout -> loop re-checks marker\n'
+            '            if pb == b"":\n'
+            '                break                           # peer closed\n'
+            '            hdr = recv_exact(sock, NLMSG_HDRLEN, a.marker, CAPTURE_IDLE, last_rx)\n'
+            '            if not hdr:\n'
+            '                break\n'
+            '            nlmsg_len = struct.unpack_from("<I", hdr, 0)[0]\n'
+            '            if nlmsg_len < NLMSG_HDRLEN or nlmsg_len > MTU:\n'
+            '                break                           # desync / bad length\n'
+            '            rem = nlmsg_len - NLMSG_HDRLEN\n'
+            '            if rem == 0:\n'
+            '                rest = b""\n'
+            '            else:\n'
+            '                rest = recv_exact(sock, rem, a.marker, CAPTURE_IDLE, last_rx)\n'
+            '                if not rest:\n'
+            '                    break\n'
+            '            last_rx = time.monotonic()\n'
+            '            frame = parse_hwsim_frame(hdr + rest)\n'
+            '            if frame:\n'
+            '                if CAPTURE_MAX > 0 and written + 16 + len(frame) > CAPTURE_MAX:\n'
+            '                    stop_reason = "cap"\n'
+            '                    log("capture cap (%d bytes) reached; stopping" % CAPTURE_MAX)\n'
+            '                    break\n'
+            '                pcap.write(frame)\n'
+            '                written += 16 + len(frame)\n'
+            '                frames += 1\n'
+            '    except Exception as e:                      # noqa: BLE001\n'
+            '        log("loop error: %s" % e)\n'
+            '    finally:\n'
+            '        pcap.close()\n'
+            '        try:\n'
+            '            sock.close()\n'
+            '        except OSError:\n'
+            '            pass\n'
+            '        if stop_reason in ("cap", "idle") and os.path.exists(a.marker) and not os.path.islink(a.marker):\n'
+            '            try:\n'
+            '                os.unlink(a.marker)\n'
+            '            except OSError:\n'
+            '                pass\n'
+            '        log("capture STOP (%d frames%s)" % (frames, ", reason=" + stop_reason if stop_reason else ""))\n'
+        )
+        if old_mtu not in src or old_recv not in src or old_loop not in src:
+            return None
+        return src.replace(old_mtu, new_mtu, 1).replace(old_recv, new_recv, 1).replace(old_loop, new_loop, 1)
+
+    _patch_host_text_file(
+        "/opt/unetlab/scripts/vwifi-spy-capture.py",
+        lambda s: "CAPTURE_MAX" in s,
+        "vwifi-spy-capture.py 16B netlink, mid-frame timeout & caps (Bug 50)",
+        _tf_vwifi,
+        is_python=True,
+    )
+
+    # 15q. pnet-fwd-reconcile.sh & pnetlab-netcfg.sh: dynamic pnet0 uplink detection (Bug 51)
+    def _tf_fwd_reconcile(src):
+        old_eb = (
+            'reconcile_ebtables() {\n'
+            '    # ebtables user chains default to ACCEPT, not RETURN. Reasserting RETURN\n'
+            '    # every run is therefore required to keep this position-1 jump from\n'
+            '    # bypassing administrator FORWARD rules when no PNetLab rule matches.\n'
+            '    ebtables -N PNETLAB-L2 2>/dev/null || true\n'
+            '    ebtables -P PNETLAB-L2 RETURN\n'
+            '    ebtables -F PNETLAB-L2\n'
+            '    while ebtables -C FORWARD -j PNETLAB-L2 2>/dev/null; do\n'
+            '        ebtables -D FORWARD -j PNETLAB-L2\n'
+            '    done\n'
+            '    ebtables -I FORWARD 1 -j PNETLAB-L2\n'
+            '    ebtables -A PNETLAB-L2 -o eth0 --802_3-sap 0x42 -j DROP -p LENGTH\n'
+            '    ebtables -A PNETLAB-L2 -o eth0 -d BGA -j DROP\n'
+            '    ebtables -A PNETLAB-L2 -d 1:0:c:cc:cc:cd -o eth0 -j DROP\n'
+            '    ebtables -A PNETLAB-L2 -d 1:0:c:cc:cc:cc -o eth0 -j DROP\n'
+            '}\n'
+        )
+        new_eb = (
+            '_pnet0_uplinks() {\n'
+            '    local found=0 p name\n'
+            '    for p in /sys/class/net/pnet0/brif/*; do\n'
+            '        [ -e "$p" ] || continue\n'
+            '        name="${p##*/}"\n'
+            '        case "$name" in\n'
+            '            vunl*|vnet*|veth*|vx*|vxb*|vxp*|docker*|br-*|tap*) continue ;;\n'
+            '        esac\n'
+            '        printf \'%s\\n\' "$name"\n'
+            '        found=1\n'
+            '    done\n'
+            '    [ "$found" -eq 1 ] || printf \'eth0\\n\'\n'
+            '}\n'
+            '\n'
+            'reconcile_ebtables() {\n'
+            '    # ebtables user chains default to ACCEPT, not RETURN. Reasserting RETURN\n'
+            '    # every run is therefore required to keep this position-1 jump from\n'
+            '    # bypassing administrator FORWARD rules when no PNetLab rule matches.\n'
+            '    local up\n'
+            '    ebtables -N PNETLAB-L2 2>/dev/null || true\n'
+            '    ebtables -P PNETLAB-L2 RETURN\n'
+            '    ebtables -F PNETLAB-L2\n'
+            '    while ebtables -C FORWARD -j PNETLAB-L2 2>/dev/null; do\n'
+            '        ebtables -D FORWARD -j PNETLAB-L2\n'
+            '    done\n'
+            '    ebtables -I FORWARD 1 -j PNETLAB-L2\n'
+            '    while IFS= read -r up; do\n'
+            '        [ -n "$up" ] || continue\n'
+            '        ebtables -A PNETLAB-L2 -o "$up" --802_3-sap 0x42 -j DROP -p LENGTH\n'
+            '        ebtables -A PNETLAB-L2 -o "$up" -d BGA -j DROP\n'
+            '        ebtables -A PNETLAB-L2 -d 1:0:c:cc:cc:cd -o "$up" -j DROP\n'
+            '        ebtables -A PNETLAB-L2 -d 1:0:c:cc:cc:cc -o "$up" -j DROP\n'
+            '    done < <(_pnet0_uplinks)\n'
+            '}\n'
+        )
+        if old_eb not in src:
+            return None
+        return src.replace(old_eb, new_eb, 1)
+
+    _patch_host_text_file(
+        "/opt/ovf/pnet-fwd-reconcile.sh",
+        lambda s: "_pnet0_uplinks" in s,
+        "pnet-fwd-reconcile.sh dynamic pnet0 uplink detection (Bug 51)",
+        _tf_fwd_reconcile,
+    )
+
+    def _tf_netcfg(src):
+        old_dhcp = (
+            'build_dhcp_stanza() {\n'
+            '    cat <<STANZA\n'
+        )
+        new_dhcp = (
+            'current_uplink() {\n'
+            '    local up="" p name\n'
+            '    if [ -r "$INTERFACES" ]; then\n'
+            '        up="$(awk -v iface="$IFACE" \'\n'
+            '            $1=="iface" && $2==iface && $3=="inet" { f=1; next }\n'
+            '            f && /^[^[:space:]]/ { f=0 }\n'
+            '            f && $1=="bridge_ports" && $2!="" && $2!="none" { print $2; exit }\n'
+            '        \' "$INTERFACES")"\n'
+            '    fi\n'
+            '    if [ -z "$up" ]; then\n'
+            '        for p in "/sys/class/net/${IFACE}/brif/"*; do\n'
+            '            [ -e "$p" ] || continue\n'
+            '            name="${p##*/}"\n'
+            '            case "$name" in\n'
+            '                vunl*|vnet*|veth*|vx*|vxb*|vxp*|docker*|br-*|tap*) continue ;;\n'
+            '            esac\n'
+            '            up="$name"\n'
+            '            break\n'
+            '        done\n'
+            '    fi\n'
+            '    printf \'%s\\n\' "${up:-eth0}"\n'
+            '}\n'
+            '\n'
+            'build_dhcp_stanza() {\n'
+            '    local uplink\n'
+            '    uplink="$(current_uplink)"\n'
+            '    cat <<STANZA\n'
+        )
+        old_static = (
+            'build_static_stanza() {\n'
+            '    local cidr="$1" gw="$2"\n'
+        )
+        new_static = (
+            'build_static_stanza() {\n'
+            '    local cidr="$1" gw="$2" uplink\n'
+            '    uplink="$(current_uplink)"\n'
+        )
+        if old_dhcp not in src or old_static not in src:
+            return None
+        out = src.replace(old_dhcp, new_dhcp, 1).replace(old_static, new_static, 1)
+        out = out.replace("    pre-up ip link set dev eth0 up\n    bridge_ports eth0\n", "    pre-up ip link set dev ${uplink} up\n    bridge_ports ${uplink}\n")
+        return out if out != src else None
+
+    _patch_host_text_file(
+        "/opt/ovf/pnetlab-netcfg.sh",
+        lambda s: "current_uplink" in s,
+        "pnetlab-netcfg.sh dynamic pnet0 uplink preservation (Bug 51)",
+        _tf_netcfg,
+    )
+
+    # 15r. init_srlinux-ixr-{d2l,d3,d3l}.sh & init_xrd.sh arg parsing (Bug 52)
+    def _tf_srl(src):
+        old_args = (
+            'DOCKER="${2:-docker$(basename "$path")}"\n'
+            '\n'
+            '# Drop <path> and (if present) <container_name> from the positional params,\n'
+            '# leaving only a possible trailing "-s <satellite_ip>" pair.\n'
+            'shift "$(( $# < 2 ? $# : 2 ))"\n'
+        )
+        new_args = (
+            '# Drop <path>, then treat an optional non-flag arg as <container_name>\n'
+            '# so "<runpath> -s <satellite_ip>" derives docker<node_session> cleanly.\n'
+            'shift\n'
+            'if [[ $# -gt 0 && "$1" != -* ]]; then\n'
+            '    DOCKER="$1"\n'
+            '    shift\n'
+            'else\n'
+            '    DOCKER="docker$(basename "$path")"\n'
+            'fi\n'
+        )
+        if old_args not in src:
+            return None
+        out = src.replace(old_args, new_args, 1)
+        out = out.replace('SATELLITE_IP="$2"', 'SATELLITE_IP="${2:?missing argument for -s}"', 1)
+        return out
+
+    for srl_name in ("init_srlinux-ixr-d2l.sh", "init_srlinux-ixr-d3.sh", "init_srlinux-ixr-d3l.sh"):
+        _patch_host_text_file(
+            f"/opt/unetlab/config_scripts/{srl_name}",
+            lambda s: '"$1" != -*' in s,
+            f"{srl_name} optional container_name / -s parsing (Bug 52)",
+            _tf_srl,
+        )
+
+    def _tf_xrd(src):
+        out = src
+        if out.startswith("#!/bin/bash\n#!/bin/bash\n"):
+            out = out[len("#!/bin/bash\n"):]
+        old_xrd_args = (
+            'path="${1:?usage: $0 /opt/unetlab/tmp/<lab_session>/<node_session> [ -s <satellite_ip> ]}"\n'
+            'SATELLITE_IP=""\n'
+            '\n'
+            '# Parse optional -s parameter\n'
+            'shift\n'
+        )
+        new_xrd_args = (
+            'path="${1:?usage: $0 /opt/unetlab/tmp/<lab_session>/<node_session> [<container_name>] [ -s <satellite_ip> ]}"\n'
+            'SATELLITE_IP=""\n'
+            '\n'
+            '# Parse optional <container_name> and -s <satellite_ip>\n'
+            'shift\n'
+            'if [[ $# -gt 0 && "$1" != -* ]]; then\n'
+            '    DOCKER="$1"\n'
+            '    shift\n'
+            'else\n'
+            '    DOCKER="docker$(basename "$path")"\n'
+            'fi\n'
+        )
+        if old_xrd_args not in out:
+            return None
+        out = out.replace(old_xrd_args, new_xrd_args, 1)
+        out = out.replace('SATELLITE_IP="$2"', 'SATELLITE_IP="${2:?missing argument for -s}"', 1)
+        out = out.replace('\n# PNetLab names containers docker{node_session_id}\nDOCKER="docker$(basename "$path")"\n', '\n', 1)
+        return out
+
+    _patch_host_text_file(
+        "/opt/unetlab/config_scripts/init_xrd.sh",
+        lambda s: ('"$1" != -*' in s) and not s.startswith("#!/bin/bash\n#!/bin/bash\n"),
+        "init_xrd.sh duplicate shebang & optional container_name (Bug 52)",
+        _tf_xrd,
+    )
+
+    # 15s. mcp/ai_efficiency.py: guard json.loads on malformed tool args (Bug 53)
+    def _tf_ai_eff(src):
+        old_eff = (
+            '                if style == "openai":\n'
+            '                    name = c["function"]["name"]\n'
+            '                    args = json.loads(c["function"]["arguments"] or "{}")\n'
+            '                else:\n'
+            '                    name, args = c["name"], c["input"]\n'
+            '                args = dict(args)\n'
+        )
+        new_eff = (
+            '                if style == "openai":\n'
+            '                    name = c["function"]["name"]\n'
+            '                    raw_args = c["function"].get("arguments") or "{}"\n'
+            '                    try:\n'
+            '                        args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args\n'
+            '                    except (ValueError, TypeError):\n'
+            '                        args = {"_raw_invalid_json": str(raw_args)[:200]}\n'
+            '                else:\n'
+            '                    name, args = c["name"], c["input"]\n'
+            '                args = dict(args) if isinstance(args, dict) else {"_value": args}\n'
+        )
+        if old_eff not in src:
+            return None
+        return src.replace(old_eff, new_eff, 1)
+
+    _patch_host_text_file(
+        "/opt/unetlab/scripts/mcp/ai_efficiency.py",
+        lambda s: "_raw_invalid_json" in s,
+        "mcp/ai_efficiency.py malformed tool JSON guard (Bug 53)",
+        _tf_ai_eff,
+        is_python=True,
+        default_mode=0o644,
+    )
+
+    # 15t. pnet-imgsync.sh & workers/import.sh: enable lastpipe so progress survives SIGTERM (Bug 54)
+    def _tf_lastpipe(src):
+        old_lp = "set -o pipefail\n"
+        new_lp = "set -o pipefail\nset +m\nshopt -s lastpipe\n"
+        if old_lp not in src:
+            return None
+        return src.replace(old_lp, new_lp, 1)
+
+    for lp_path in ("/opt/unetlab/scripts/pnet-imgsync.sh", "/opt/unetlab/scripts/workers/import.sh"):
+        _patch_host_text_file(
+            lp_path,
+            lambda s: "shopt -s lastpipe" in s,
+            f"{os.path.basename(lp_path)} lastpipe progress state persistence (Bug 54)",
+            _tf_lastpipe,
+        )
+
+    # 15u. pki/pnet-pki.py: preserve revocation dates, increment CRLNumber, fix min(days, days) (Bug 55)
+    def _tf_pki(src):
+        old_crl = (
+            'def _regen_crl(ca_id, m):\n'
+            '    issuer_cert, issuer_key, _ = signer(ca_id)\n'
+            '    b = (x509.CertificateRevocationListBuilder()\n'
+            '         .issuer_name(issuer_cert.subject)\n'
+            '         .last_update(now() - datetime.timedelta(minutes=1))\n'
+            '         .next_update(now() + datetime.timedelta(days=30)))\n'
+            '    for rid, ri in m.get("revoked", {}).items():\n'
+            '        rc = (x509.RevokedCertificateBuilder()\n'
+            '              .serial_number(int(ri["serial"]))\n'
+            '              .revocation_date(now())\n'
+            '              .build())\n'
+            '        b = b.add_revoked_certificate(rc)\n'
+            '    crl = b.sign(private_key=issuer_key, algorithm=sig_hash(issuer_key))\n'
+            '    write_text(os.path.join(STORE, ca_id, "crl.pem"),\n'
+            '               crl.public_bytes(Encoding.PEM).decode())\n'
+        )
+        new_crl = (
+            'def _parse_revoked_at(val):\n'
+            '    if isinstance(val, str) and val:\n'
+            '        try:\n'
+            '            s = val[:-1] + "+00:00" if val.endswith("Z") else val\n'
+            '            dt = datetime.datetime.fromisoformat(s)\n'
+            '            if dt.tzinfo is not None:\n'
+            '                dt = dt.astimezone(datetime.timezone.utc).replace(tzinfo=None)\n'
+            '            return dt\n'
+            '        except (ValueError, TypeError):\n'
+            '            pass\n'
+            '    return now()\n'
+            '\n'
+            '\n'
+            'def _regen_crl(ca_id, m):\n'
+            '    issuer_cert, issuer_key, _ = signer(ca_id)\n'
+            '    crl_num = int(m.get("crl_number") or 0) + 1\n'
+            '    m["crl_number"] = crl_num\n'
+            '    save_ca_meta(ca_id, m)\n'
+            '    b = (x509.CertificateRevocationListBuilder()\n'
+            '         .issuer_name(issuer_cert.subject)\n'
+            '         .last_update(now() - datetime.timedelta(minutes=1))\n'
+            '         .next_update(now() + datetime.timedelta(days=30))\n'
+            '         .add_extension(x509.CRLNumber(crl_num), critical=False))\n'
+            '    for rid, ri in m.get("revoked", {}).items():\n'
+            '        rc = (x509.RevokedCertificateBuilder()\n'
+            '              .serial_number(int(ri["serial"]))\n'
+            '              .revocation_date(_parse_revoked_at(ri.get("at")))\n'
+            '              .build())\n'
+            '        b = b.add_revoked_certificate(rc)\n'
+            '    crl = b.sign(private_key=issuer_key, algorithm=sig_hash(issuer_key))\n'
+            '    write_text(os.path.join(STORE, ca_id, "crl.pem"),\n'
+            '               crl.public_bytes(Encoding.PEM).decode())\n'
+        )
+        if old_crl not in src:
+            return None
+        out = src.replace("min(days, days)", "days").replace(old_crl, new_crl, 1)
+        return out
+
+    _patch_host_text_file(
+        "/opt/unetlab/scripts/pki/pnet-pki.py",
+        lambda s: "x509.CRLNumber(" in s,
+        "pki/pnet-pki.py CRL revocation date preservation & CRLNumber (Bug 55)",
+        _tf_pki,
+        is_python=True,
+    )
+
+    # 15v. airduct-pos-sync.py: single XML parse, signed regex fallback, skip unchanged writes (Bug 56)
+    def _tf_airduct(src):
+        old_re = (
+            "            l = re.search(r'\\bleft=\"([0-9.]+)\"', tag)\n"
+            "            t = re.search(r'\\btop=\"([0-9.]+)\"', tag)\n"
+        )
+        new_re = (
+            "            l = re.search(r'\\bleft=\"([+-]?[0-9.]+)\"', tag)\n"
+            "            t = re.search(r'\\btop=\"([+-]?[0-9.]+)\"', tag)\n"
+        )
+        old_put = (
+            'def put(dst, data, dry):\n'
+            '    """Write data (None = nothing to say) to dst, or remove the file that is there. The\n'
+            '    directory is writable by others: the temporary file is made new, never through a link and\n'
+            '    without waiting; a path that cannot be written is logged and left."""\n'
+            '    try:\n'
+            '        if data is None:\n'
+            '            if os.path.lexists(dst):\n'
+            '                if dry:\n'
+            '                    print("PRUNE rm %s" % dst)\n'
+            '                else:\n'
+            '                    os.unlink(dst)\n'
+            '            return\n'
+            '        payload = json.dumps(data)\n'
+            '        if dry:\n'
+            '            print("KEEP  %s : %s" % (dst, payload))\n'
+            '            return\n'
+            '        tmp = dst + ".tmp"\n'
+            '        if os.path.lexists(tmp):\n'
+            '            os.unlink(tmp)\n'
+            '        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL\n'
+            '        flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)\n'
+            '        with os.fdopen(os.open(tmp, flags, 0o644), "w") as f:\n'
+            '            f.write(payload)\n'
+            '        os.replace(tmp, dst)\n'
+            '    except OSError as e:\n'
+            '        sys.stderr.write("[airduct-pos-sync] %s: %s\\n" % (dst, e))\n'
+        )
+        new_put = (
+            '_last_payload = {}\n'
+            '\n'
+            '\n'
+            'def put(dst, data, dry):\n'
+            '    """Write data (None = nothing to say) to dst, or remove the file that is there. The\n'
+            '    directory is writable by others: the temporary file is made new, never through a link and\n'
+            '    without waiting; a path that cannot be written is logged and left."""\n'
+            '    try:\n'
+            '        if data is None:\n'
+            '            _last_payload.pop(dst, None)\n'
+            '            if os.path.lexists(dst):\n'
+            '                if dry:\n'
+            '                    print("PRUNE rm %s" % dst)\n'
+            '                else:\n'
+            '                    os.unlink(dst)\n'
+            '            return\n'
+            '        payload = json.dumps(data)\n'
+            '        if dry:\n'
+            '            print("KEEP  %s : %s" % (dst, payload))\n'
+            '            return\n'
+            '        if _last_payload.get(dst) == payload and os.path.isfile(dst) and not os.path.islink(dst):\n'
+            '            age = time.time() - os.path.getmtime(dst)\n'
+            '            if 0.0 <= age < 15.0:\n'
+            '                return\n'
+            '            if 15.0 <= age < 25.0:\n'
+            '                try:\n'
+            '                    os.utime(dst, None)\n'
+            '                    return\n'
+            '                except OSError:\n'
+            '                    pass\n'
+            '        tmp = dst + ".tmp"\n'
+            '        if os.path.lexists(tmp):\n'
+            '            os.unlink(tmp)\n'
+            '        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL\n'
+            '        flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)\n'
+            '        with os.fdopen(os.open(tmp, flags, 0o644), "w") as f:\n'
+            '            f.write(payload)\n'
+            '        os.replace(tmp, dst)\n'
+            '        _last_payload[dst] = payload\n'
+            '    except OSError as e:\n'
+            '        sys.stderr.write("[airduct-pos-sync] %s: %s\\n" % (dst, e))\n'
+        )
+        old_read = (
+            'def read_lab(unl):\n'
+            '    """(positions, walls) of a lab file; a file that cannot be read gives neither, and says\n'
+            '    so, so that it stops no other lab."""\n'
+            '    try:\n'
+            '        if os.path.isfile(unl):\n'
+            '            return unl_positions(unl), unl_walls(unl)\n'
+            '    except Exception as e:\n'
+            '        sys.stderr.write("[airduct-pos-sync] %r not read: %s\\n" % (unl, e))\n'
+            '    return {}, []\n'
+        )
+        new_read = (
+            'def _positions_from_root(root):\n'
+            '    pos = {}\n'
+            '    for node in root.iter("node"):\n'
+            '        nid, l, t = node.get("id"), node.get("left"), node.get("top")\n'
+            '        if nid and l is not None and t is not None:\n'
+            '            try:\n'
+            '                pos[str(nid)] = [float(l), float(t)]\n'
+            '            except ValueError:\n'
+            '                continue\n'
+            '            dbm = tx_dbm(node.get("wifi_tx_dbm"))\n'
+            '            if dbm is not None:\n'
+            '                pos[str(nid)].append(dbm)\n'
+            '    return pos\n'
+            '\n'
+            '\n'
+            'def _walls_from_root(root):\n'
+            '    walls = []\n'
+            '    group = root.find("wifi_walls")\n'
+            '    for wall in group.findall("wall") if group is not None else []:\n'
+            '        ends = [wall.get(n, "") for n in ("x1", "y1", "x2", "y2")]\n'
+            '        loss = wall.get("loss", "")\n'
+            '        if not (all(NUMBER.fullmatch(v) for v in ends) and re.fullmatch(r"\\+?[0-9]{1,4}", loss)):\n'
+            '            continue\n'
+            '        ends = [float(v) for v in ends]\n'
+            '        if all(abs(v) <= 1e6 for v in ends) and 1 <= int(loss) <= 60:\n'
+            '            walls.append([round(v - d, 6) for v, d in zip(ends, (ICON_X, ICON_Y) * 2)] + [int(loss)])\n'
+            '            if len(walls) == MAX_WALLS:\n'
+            '                break\n'
+            '    return walls\n'
+            '\n'
+            '\n'
+            'def read_lab(unl):\n'
+            '    """(positions, walls) of a lab file parsed once; falls back to regex positions on bad XML."""\n'
+            '    try:\n'
+            '        if os.path.isfile(unl):\n'
+            '            try:\n'
+            '                root = ET.parse(unl).getroot()\n'
+            '                _unread.discard(unl)\n'
+            '                return _positions_from_root(root), _walls_from_root(root)\n'
+            '            except Exception as e:\n'
+            '                if unl not in _unread:\n'
+            '                    _unread.add(unl)\n'
+            '                    sys.stderr.write("[airduct-pos-sync] walls of %r not read: %s\\n" % (unl, e))\n'
+            '                return unl_positions(unl), []\n'
+            '    except Exception as e:\n'
+            '        sys.stderr.write("[airduct-pos-sync] %r not read: %s\\n" % (unl, e))\n'
+            '    return {}, []\n'
+        )
+        if old_re not in src or old_put not in src or old_read not in src:
+            return None
+        return src.replace(old_re, new_re, 1).replace(old_put, new_put, 1).replace(old_read, new_read, 1)
+
+    _patch_host_text_file(
+        "/opt/unetlab/scripts/airduct-pos-sync.py",
+        lambda s: "_last_payload" in s,
+        "airduct-pos-sync.py single XML parse, signed regex & write throttle (Bug 56)",
+        _tf_airduct,
+        is_python=True,
+        post_fn=lambda: subprocess.run(
+            ["systemctl", "try-restart", "airduct-pos-sync.service"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        ),
+    )
+
+    # 15w. pnetlab-banner: fix stale install-pnetlab-noble.log reference (Bug 58)
+    _patch_host_text_file(
+        "/opt/unetlab/scripts/pnetlab-banner",
+        lambda s: "install-pnetlab-noble.log" not in s,
+        "pnetlab-banner install-pnetlab-resolute.log path (Bug 58)",
+        lambda s: s.replace("install-pnetlab-noble.log", "install-pnetlab-resolute.log"),
+    )
+
     return fail_count == 0, ok_count, fail_count
 
 
@@ -1805,6 +2929,22 @@ def rollback(host_only=False):
             "/opt/unetlab/config_scripts/prep_c8000vcm.sh",
             "/opt/unetlab/config_scripts/prep_xrd.sh",
             "/opt/unetlab/html/ishare2/devices.json",
+            "/opt/unetlab/scripts/pnet-pushconfig.py",
+            "/opt/unetlab/scripts/pnet-showcmd.py",
+            "/opt/unetlab/scripts/simwifi-hub.py",
+            "/opt/unetlab/scripts/vwifi-spy-capture.py",
+            "/opt/ovf/pnet-fwd-reconcile.sh",
+            "/opt/ovf/pnetlab-netcfg.sh",
+            "/opt/unetlab/config_scripts/init_srlinux-ixr-d2l.sh",
+            "/opt/unetlab/config_scripts/init_srlinux-ixr-d3.sh",
+            "/opt/unetlab/config_scripts/init_srlinux-ixr-d3l.sh",
+            "/opt/unetlab/config_scripts/init_xrd.sh",
+            "/opt/unetlab/scripts/mcp/ai_efficiency.py",
+            "/opt/unetlab/scripts/pnet-imgsync.sh",
+            "/opt/unetlab/scripts/workers/import.sh",
+            "/opt/unetlab/scripts/pki/pnet-pki.py",
+            "/opt/unetlab/scripts/airduct-pos-sync.py",
+            "/opt/unetlab/scripts/pnetlab-banner",
         ]
         for cfg_orig in sorted(
             glob.glob("/opt/unetlab/config_scripts/config_*.py.orig")

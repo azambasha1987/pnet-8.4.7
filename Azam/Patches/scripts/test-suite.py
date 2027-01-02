@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PNETLab 8.4.7 Automated Optimization & Platform Hardening Test Suite (36-Point Verification)
+PNETLab 8.4.7 Automated Optimization & Platform Hardening Test Suite (41-Point Verification)
 Validates hypervisor, kernel, network, database, boot hygiene, IOSv config preservation, cluster health, and self-healing layers.
 Author: Azam Basha (AzamLabs)
 """
@@ -3138,6 +3138,131 @@ def test_opt41_redesigned_lab_ip_cards_hygiene():
     )
 
 
+def test_opt42_847_upstream_deb_fixes():
+    """Test 41: Verify 8.4.7resolute1 upstream .deb bug fixes (Bugs 47-58)."""
+    issues = []
+
+    marker_checks = [
+        ("/opt/unetlab/scripts/pnet-pushconfig.py", ("banner_delim",), True),
+        ("/opt/unetlab/scripts/pnet-showcmd.py", ("max_login_asks",), True),
+        ("/opt/unetlab/scripts/simwifi-hub.py", ("airduct-walls.json", "tx_dbm"), True),
+        ("/opt/unetlab/scripts/vwifi-spy-capture.py", ("CAPTURE_MAX", "CAPTURE_IDLE"), True),
+        ("/opt/ovf/pnet-fwd-reconcile.sh", ("_pnet0_uplinks",), False),
+        ("/opt/ovf/pnetlab-netcfg.sh", ("current_uplink",), False),
+        ("/opt/unetlab/config_scripts/init_srlinux-ixr-d2l.sh", ('"$1" != -*',), False),
+        ("/opt/unetlab/config_scripts/init_srlinux-ixr-d3.sh", ('"$1" != -*',), False),
+        ("/opt/unetlab/config_scripts/init_srlinux-ixr-d3l.sh", ('"$1" != -*',), False),
+        ("/opt/unetlab/config_scripts/init_xrd.sh", ('"$1" != -*',), False),
+        ("/opt/unetlab/scripts/mcp/ai_efficiency.py", ("_raw_invalid_json",), True),
+        ("/opt/unetlab/scripts/pnet-imgsync.sh", ("shopt -s lastpipe",), False),
+        ("/opt/unetlab/scripts/workers/import.sh", ("shopt -s lastpipe",), False),
+        ("/opt/unetlab/scripts/pki/pnet-pki.py", ("x509.CRLNumber(", "_parse_revoked_at"), True),
+        ("/opt/unetlab/scripts/airduct-pos-sync.py", ("_last_payload", "_positions_from_root", "[+-]?[0-9.]+"), True),
+        ("/opt/unetlab/scripts/pnetlab-banner", ("install-pnetlab-resolute.log",), False),
+    ]
+    for path, markers, is_py in marker_checks:
+        if not os.path.isfile(path):
+            continue
+        raw = open(path, "r", encoding="utf-8", errors="replace").read()
+        for mk in markers:
+            if mk not in raw:
+                issues.append(f"{path} missing marker {mk!r}")
+        if path.endswith("init_xrd.sh") and raw.startswith("#!/bin/bash\n#!/bin/bash\n"):
+            issues.append("init_xrd.sh still has duplicate shebang")
+        if path.endswith("pnetlab-banner") and "install-pnetlab-noble.log" in raw:
+            issues.append("pnetlab-banner still references install-pnetlab-noble.log")
+        if is_py:
+            ok_c, out_c = run_cmd([sys.executable, "-W", "error::SyntaxWarning", "-m", "py_compile", path])
+            if not ok_c:
+                issues.append(f"py_compile failed for {path}: {out_c}")
+        else:
+            ok_s, out_s = run_cmd(["bash", "-n", path])
+            if not ok_s:
+                issues.append(f"bash -n failed for {path}: {out_s}")
+
+    # Behavioral check: simwifi-hub.py RF wall attenuation & TX power
+    sw_p = "/opt/unetlab/scripts/simwifi-hub.py"
+    if os.path.isfile(sw_p):
+        sp = importlib.util.spec_from_file_location("simwifi_hub_t41", sw_p)
+        sw = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(sw)
+        if abs((sw.rssi_from_px(100, 25) - sw.rssi_from_px(100, 10)) - 15.0) > 1e-6:
+            issues.append("simwifi-hub.py rssi_from_px ignores tx_dbm")
+        if not sw.crosses((50, -50, 50, 50, 40), 0, 0, 100, 0):
+            issues.append("simwifi-hub.py crosses() failed simple perpendicular wall")
+
+    # Behavioral check: mcp/ai_efficiency.py malformed JSON compaction
+    ae_p = "/opt/unetlab/scripts/mcp/ai_efficiency.py"
+    if os.path.isfile(ae_p):
+        sp = importlib.util.spec_from_file_location("ai_eff_t41", ae_p)
+        ae = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(ae)
+        msgs = [
+            {"role": "system", "content": "sys"},
+            {"role": "user", "content": "u0"},
+            {"role": "assistant", "content": "", "tool_calls": [
+                {"id": "1", "function": {"name": "push", "arguments": '{"node_id": 1'}}
+            ]},
+            {"role": "tool", "tool_call_id": "1", "content": "{}"},
+            {"role": "assistant", "content": "a2"},
+            {"role": "assistant", "content": "a3"},
+            {"role": "assistant", "content": "a4"},
+        ]
+        st = {}
+        try:
+            ae.compact_history(msgs, st, "openai")
+            if not st.get("history_records"):
+                issues.append("ai_efficiency.compact_history dropped malformed tool record")
+        except Exception as exc:
+            issues.append(f"ai_efficiency.compact_history crashed on malformed JSON: {exc}")
+
+    # Behavioral check: airduct-pos-sync.py negative coords & single XML parse
+    ad_p = "/opt/unetlab/scripts/airduct-pos-sync.py"
+    if os.path.isfile(ad_p):
+        sp_dir = os.path.dirname(ad_p)
+        if sp_dir not in sys.path:
+            sys.path.insert(0, sp_dir)
+        sp = importlib.util.spec_from_file_location("airduct_sync_t41", ad_p)
+        ad = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(ad)
+        with tempfile.TemporaryDirectory() as td:
+            bad_xml = os.path.join(td, "bad.unl")
+            with open(bad_xml, "w", encoding="utf-8") as fh:
+                fh.write('<lab><node id="1" left="-125.5" top="-40"/><broken')
+            pos = ad.unl_positions(bad_xml)
+            if pos.get("1") != [-125.5, -40.0]:
+                issues.append(f"airduct-pos-sync.py regex fallback failed negative coords: {pos}")
+
+    # Template checks: amd/vjunosrouter.yml & cat9kv*.yml
+    amd_vj = "/opt/unetlab/html/templates/amd/vjunosrouter.yml"
+    if os.path.isfile(amd_vj):
+        vj_raw = open(amd_vj, "r", encoding="utf-8", errors="ignore").read()
+        if "vmx=on" in vj_raw or "svm=on" not in vj_raw:
+            issues.append("amd/vjunosrouter.yml still has vmx=on or lost svm=on")
+    for c9k in glob.glob("/opt/unetlab/html/templates/*/cat9kv*.yml"):
+        c_raw = open(c9k, "r", encoding="utf-8", errors="ignore").read()
+        if re.search(r"(?m)^init:", c_raw):
+            issues.append(f"{c9k} still has dead init: key")
+
+    # sysctl tcp_retries2 override
+    ok_sys, out_sys = run_cmd(["sysctl", "-n", "net.ipv4.tcp_retries2"])
+    if ok_sys:
+        try:
+            if int(out_sys.strip()) < 8:
+                issues.append(f"net.ipv4.tcp_retries2={out_sys.strip()} < 8")
+        except ValueError:
+            issues.append(f"unexpected net.ipv4.tcp_retries2={out_sys!r}")
+
+    if os.path.isfile("/lib/systemd/system/airduct-pos-sync.service"):
+        ok_ad_s, out_ad_s = run_cmd(["systemctl", "is-active", "airduct-pos-sync.service"])
+        if not ok_ad_s or out_ad_s != "active":
+            issues.append(f"airduct-pos-sync.service not active ({out_ad_s})")
+
+    if issues:
+        return False, "; ".join(issues[:8])
+    return True, "All 12 upstream 8.4.7resolute1 .deb bug fixes (Bugs 47-58) verified live"
+
+
 TESTS = [
     ("Optimization 1: Storage & Disk I/O Wrapper & Diversions", test_opt1_qemu_wrapper_transformation),
     ("Optimization 2: Network Datapath & Bridge Offload", test_opt2_network_vhost_and_queues),
@@ -3179,6 +3304,7 @@ TESTS = [
     ("Optimization 38: SOP Lab Headings, Zero-SVG Allowlist & Edit Guard (Bug 45)", test_opt39_lab_headings_sop_and_zero_svg),
     ("Optimization 39: Lab Icon Integrity, Prefix Strip & Cloud Alias (Bug 46)", test_opt40_lab_icons_integrity),
     ("Optimization 40: Enriched Lab IP Card Hygiene & Legacy Report (Phase 5)", test_opt41_redesigned_lab_ip_cards_hygiene),
+    ("Optimization 41: 8.4.7resolute1 Upstream Deb Bug Fixes (Bugs 47-58)", test_opt42_847_upstream_deb_fixes),
 ]
 
 

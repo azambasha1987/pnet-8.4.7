@@ -134,12 +134,16 @@ def _tokenize_cli_preserve_quotes(cmd_str):
     return tokens
 
 
-def _augment_cpu_val(cpu_val, is_x86, is_tcg, is_windows, tmpl_lc=""):
+def _augment_cpu_val(cpu_val, is_x86, is_tcg, is_windows, tmpl_lc="", is_amd=False):
     """Append +invtsc (non-Windows) or Hyper-V enlightenments (Windows) to KVM CPU specs."""
     if not is_x86 or is_tcg:
         return cpu_val
     # Fix missing '+' prefix on pclmulqdq in stock vsrx30/vsrxng templates (Bug 44)
     cpu_val = re.sub(r"(?<=,)pclmulqdq(?=,|$)", "+pclmulqdq", cpu_val)
+    # Strip Intel vmx=on when AMD svm=on is set on amd/ templates (Bug 57: avoids 60+ vmx-* MSR warnings)
+    if is_amd and "svm=on" in cpu_val.lower() and "vmx=on" in cpu_val.lower():
+        cpu_val = re.sub(r"(^|,)vmx=on(,|$)", r"\1\2", cpu_val, flags=re.IGNORECASE)
+        cpu_val = re.sub(r",,+", ",", cpu_val).strip(",")
     cpu_lc = cpu_val.lower()
     if "help" in cpu_lc:
         return cpu_val
@@ -165,7 +169,7 @@ def _augment_cpu_val(cpu_val, is_x86, is_tcg, is_windows, tmpl_lc=""):
     return cpu_val
 
 
-def _rewrite_qemu_options(opts, tmpl_base, is_x86, full_text, is_graphical_keep=False):
+def _rewrite_qemu_options(opts, tmpl_base, is_x86, full_text, is_graphical_keep=False, is_amd=False):
     """Apply quote-safe optimization transforms to an unfolded qemu_options string."""
     tokens = _tokenize_cli_preserve_quotes(opts)
     tmpl_lc = tmpl_base.lower()
@@ -309,7 +313,7 @@ def _rewrite_qemu_options(opts, tmpl_base, is_x86, full_text, is_graphical_keep=
                 i += 2
                 continue
             seen_cpu = True
-            cleaned.extend([tok, _augment_cpu_val(tokens[i + 1], is_x86, is_tcg, is_windows, tmpl_lc)])
+            cleaned.extend([tok, _augment_cpu_val(tokens[i + 1], is_x86, is_tcg, is_windows, tmpl_lc, is_amd=is_amd)])
             i += 2
             continue
         if tok_lc.startswith("-cpu="):
@@ -317,7 +321,7 @@ def _rewrite_qemu_options(opts, tmpl_base, is_x86, full_text, is_graphical_keep=
                 i += 1
                 continue
             seen_cpu = True
-            cpu_val = _augment_cpu_val(tok.split("=", 1)[1], is_x86, is_tcg, is_windows, tmpl_lc)
+            cpu_val = _augment_cpu_val(tok.split("=", 1)[1], is_x86, is_tcg, is_windows, tmpl_lc, is_amd=is_amd)
             cleaned.append(f"-cpu={cpu_val}")
             i += 1
             continue
@@ -481,6 +485,8 @@ def optimize_template_file(file_path):
         elif t_lc in ("cat9kv", "cat9kvuadp", "cat9kvq200"):
             new_content = re.sub(r"^(cpulimit:[ \t]*)1([ \t]*(?:#.*)?)$", r"\g<1>0\2", new_content, count=1, flags=re.MULTILINE)
             new_content = _ensure_scalar_key(new_content, "shutdown", "1", before_key="qemu_arch")
+            # Remove dead docker-only init: init_cat9k*.sh key (Bug 58; prep: handles all prep)
+            new_content = re.sub(r"(?m)^init:[ \t]*init_cat9k\S*[ \t]*(?:#.*)?\r?\n", "", new_content)
         elif t_lc == "bigip":
             # F5 BIG-IP 16.0.1 VE: keep 2048 MB / 1 vCPU (~2064 MiB RSS, ~28.7% CPU at T+180s; 1536 MB pins CPU) + virtio-net-pci + -vga std
             new_content = re.sub(r"^(ram:[ \t]*)4096([ \t]*(?:#.*)?)$", r"\g<1>2048\2", new_content, count=1, flags=re.MULTILINE)
@@ -609,7 +615,8 @@ def optimize_template_file(file_path):
                 quote_char = val_part[0]
                 opts = val_part[1:-1].strip()
 
-            new_opts = _rewrite_qemu_options(opts, tmpl_base, is_x86, new_content, is_graphical_keep=is_graphical_keep)
+            is_amd = (os.path.basename(os.path.dirname(file_path)).lower() == "amd")
+            new_opts = _rewrite_qemu_options(opts, tmpl_base, is_x86, new_content, is_graphical_keep=is_graphical_keep, is_amd=is_amd)
             if quote_char:
                 replacement_blk = f"{prefix}{quote_char}{new_opts}{quote_char}{comment_part}"
             else:
