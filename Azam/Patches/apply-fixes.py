@@ -1799,15 +1799,9 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
         log(f"Applied {label} to {path}.", "APPLIED")
         ok_count += 1
 
-    # 15m. pnet-pushconfig.py: preserve sub-mode `exit` and banner blocks (Bug 47)
+    # 15m. pnet-pushconfig.py: preserve sub-mode `exit`, banner blocks, sync prompt waits & exact % error line (Bug 47)
     def _tf_pushconfig(src):
-        old_blk = (
-            '        for raw in config_text.replace("\\r", "").split("\\n"):\n'
-            '            line = raw.rstrip()\n'
-            '            if line == "" or line.lstrip().startswith("!"):\n'
-            '                continue\n'
-            '            if line.strip() in ("end", "exit"):           # we close out ourselves\n'
-            '                continue\n'
+        old_tail_err = (
             '            self.send(line)\n'
             '            self._pump(0.12)                               # pace + soak echo/errors\n'
             '            tail = bytes(self.buf).decode("utf-8", "replace")\n'
@@ -1815,12 +1809,67 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
             '               "% Ambiguous command" in tail:\n'
             '                errors.append(line + "  ->  " + tail.strip().splitlines()[-1][:120])\n'
         )
+        old_tail_v2 = (
+            '            self.send(line)\n'
+            '            self._pump(0.12)                               # pace + soak echo/errors\n'
+            '            m_sub = _submode_re.search(bytes(self.buf[-160:]))\n'
+            '            if m_sub is not None:\n'
+            '                at_submode = bool(m_sub.group(1))\n'
+            '            tail = bytes(self.buf).decode("utf-8", "replace")\n'
+            '            if "% Invalid input" in tail or "% Incomplete command" in tail or \\\n'
+            '               "% Ambiguous command" in tail:\n'
+            '                errors.append(line + "  ->  " + tail.strip().splitlines()[-1][:120])\n'
+        )
+        new_tail_v3 = (
+            '            self.send(line)\n'
+            '            _wait_end = time.time() + 0.6\n'
+            '            self._pump(0.08)\n'
+            '            while time.time() < _wait_end:\n'
+            '                _recent = bytes(self.buf[-160:])\n'
+            '                if _CONF_PROMPT_RE.search(_recent) or _PROMPT_RE.search(_recent):\n'
+            '                    break\n'
+            '                self._pump(0.05)\n'
+            '            m_sub = _submode_re.search(bytes(self.buf[-160:]))\n'
+            '            if m_sub is not None:\n'
+            '                at_submode = bool(m_sub.group(1))\n'
+            '            tail = bytes(self.buf).decode("utf-8", "replace")\n'
+            '            _err_line = next(\n'
+            '                (\n'
+            '                    ln.strip()\n'
+            '                    for ln in tail.splitlines()\n'
+            '                    if any(tok in ln for tok in _err_tokens)\n'
+            '                ),\n'
+            '                None,\n'
+            '            )\n'
+            '            if _err_line:\n'
+            '                errors.append(line + "  ->  " + _err_line[:120])\n'
+        )
+        if old_tail_v2 in src:
+            out = src.replace(
+                '        banner_delim = None\n',
+                '        _err_tokens = ("% Invalid input", "% Incomplete command", "% Ambiguous command")\n        banner_delim = None\n',
+                1,
+            )
+            if "_err_tokens" not in out:
+                return None
+            return out.replace(old_tail_v2, new_tail_v3, 1)
+
+        old_blk = (
+            '        for raw in config_text.replace("\\r", "").split("\\n"):\n'
+            '            line = raw.rstrip()\n'
+            '            if line == "" or line.lstrip().startswith("!"):\n'
+            '                continue\n'
+            '            if line.strip() in ("end", "exit"):           # we close out ourselves\n'
+            '                continue\n'
+            + old_tail_err
+        )
         new_blk = (
             '        _banner_re = re.compile(\n'
             '            r"^\\s*banner\\s+(?:motd|login|exec|incoming|slip-ppp)\\s+(\\^[A-Za-z]|\\S)(.*)$",\n'
             '            re.I,\n'
             '        )\n'
             '        _submode_re = re.compile(rb"\\(config(-[^)\\r\\n]+)?\\)#\\s*$")\n'
+            '        _err_tokens = ("% Invalid input", "% Incomplete command", "% Ambiguous command")\n'
             '        banner_delim = None\n'
             '        at_submode = False\n'
             '        for raw in config_text.replace("\\r", "").split("\\n"):\n'
@@ -1855,14 +1904,27 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
             '                ):\n'
             '                    banner_delim = delim\n'
             '            self.send(line)\n'
-            '            self._pump(0.12)                               # pace + soak echo/errors\n'
+            '            _wait_end = time.time() + 0.6\n'
+            '            self._pump(0.08)\n'
+            '            while time.time() < _wait_end:\n'
+            '                _recent = bytes(self.buf[-160:])\n'
+            '                if _CONF_PROMPT_RE.search(_recent) or _PROMPT_RE.search(_recent):\n'
+            '                    break\n'
+            '                self._pump(0.05)\n'
             '            m_sub = _submode_re.search(bytes(self.buf[-160:]))\n'
             '            if m_sub is not None:\n'
             '                at_submode = bool(m_sub.group(1))\n'
             '            tail = bytes(self.buf).decode("utf-8", "replace")\n'
-            '            if "% Invalid input" in tail or "% Incomplete command" in tail or \\\n'
-            '               "% Ambiguous command" in tail:\n'
-            '                errors.append(line + "  ->  " + tail.strip().splitlines()[-1][:120])\n'
+            '            _err_line = next(\n'
+            '                (\n'
+            '                    ln.strip()\n'
+            '                    for ln in tail.splitlines()\n'
+            '                    if any(tok in ln for tok in _err_tokens)\n'
+            '                ),\n'
+            '                None,\n'
+            '            )\n'
+            '            if _err_line:\n'
+            '                errors.append(line + "  ->  " + _err_line[:120])\n'
         )
         if old_blk not in src:
             return None
@@ -1870,8 +1932,8 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
 
     _patch_host_text_file(
         "/opt/unetlab/scripts/pnet-pushconfig.py",
-        lambda s: "banner_delim" in s,
-        "pnet-pushconfig.py sub-mode exit & banner preservation (Bug 47)",
+        lambda s: "_err_tokens" in s,
+        "pnet-pushconfig.py sub-mode exit, banner, prompt sync & exact % error line (Bug 47)",
         _tf_pushconfig,
         is_python=True,
     )
@@ -2883,6 +2945,95 @@ def _apply_host_app_hardening(dry_run=False, check_mode=False):
         lambda s: s.replace("install-pnetlab-noble.log", "install-pnetlab-resolute.log"),
     )
 
+    # 15x. mcp/pnetlab-mcp.py: loopback bridge auth for eve-pnet PAT v2 (/mcp)
+    def _tf_mcp_bridge(src):
+        needle = '        who = verify_bearer(headers.get("authorization", ""))\n'
+        if needle not in src:
+            return None
+        repl = (
+            '        who = None\n'
+            '        _peer_ip = (scope.get("client") or ("", 0))[0]\n'
+            '        _bsec = headers.get("x-pnet-mcp-bridge-secret", "")\n'
+            '        _cfg_bsec = str(load_config().get("mcp", {}).get("bridge_secret") or "")\n'
+            '        if _peer_ip in ("127.0.0.1", "::1") and _bsec and _cfg_bsec and hmac.compare_digest(_bsec, _cfg_bsec):\n'
+            '            try:\n'
+            '                _bpod = int(headers.get("x-pnet-mcp-pod", "0"))\n'
+            '            except (TypeError, ValueError):\n'
+            '                _bpod = 0\n'
+            '            _blv = headers.get("x-pnet-mcp-level", "read").strip().lower()\n'
+            '            if _blv not in LEVELS:\n'
+            '                _blv = "read"\n'
+            '            who = (_bpod, _blv)\n'
+            '        else:\n'
+            '            who = verify_bearer(headers.get("authorization", ""))\n'
+        )
+        return src.replace(needle, repl, 1)
+
+    mcp_py = "/opt/unetlab/scripts/mcp/pnetlab-mcp.py"
+    if os.path.isfile(mcp_py):
+        _mcp_before = open(mcp_py, "r", encoding="utf-8", errors="replace").read()
+        _patch_host_text_file(
+            mcp_py,
+            lambda s: "x-pnet-mcp-bridge-secret" in s,
+            "pnetlab-mcp.py loopback bridge auth for PAT v2",
+            _tf_mcp_bridge,
+            is_python=True,
+        )
+        if not dry_run:
+            _mcp_after = open(mcp_py, "r", encoding="utf-8", errors="replace").read()
+            if _mcp_after != _mcp_before:
+                subprocess.run(["systemctl", "restart", "pnetlab-mcp"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    # 15y. themes/default/index.html: importmap unifying ?v=azam-* lab-shell module identity
+    _ls_re = re.compile(
+        r'<script\s+type="module"\s+src="(/themes/default/islands/js/lab-shell\.[A-Za-z0-9_-]+\.js)(\?v=[^"\'\s<>]+)"></script>'
+    )
+    _im_blk_re = re.compile(
+        r'[ \t]*<!-- AZAM-LABSHELL-IMPORTMAP -->.*?<!-- /AZAM-LABSHELL-IMPORTMAP -->\n?',
+        re.S,
+    )
+
+    def _expected_importmap_tag(src):
+        m = _ls_re.search(src)
+        if not m:
+            return None
+        base_p, q_p = m.group(1), m.group(2)
+        return (
+            '<!-- AZAM-LABSHELL-IMPORTMAP -->'
+            f'<script type="importmap">{{"imports":{{"{base_p}":"{base_p}{q_p}"}}}}</script>'
+            '<!-- /AZAM-LABSHELL-IMPORTMAP -->'
+        )
+
+    def _importmap_ok(src):
+        tag = _expected_importmap_tag(src)
+        if tag is None:
+            return True
+        pos_tag = src.find(tag)
+        m_mod = _ls_re.search(src)
+        return pos_tag != -1 and m_mod is not None and pos_tag < m_mod.start()
+
+    def _tf_labshell_importmap(src):
+        tag = _expected_importmap_tag(src)
+        if tag is None:
+            return None
+        cleaned = _im_blk_re.sub("", src)
+        marker = "<!-- SHELL-ISLAND:START"
+        if marker in cleaned:
+            return cleaned.replace(marker, f"\t{tag}\n\t{marker}", 1)
+        m_mod = _ls_re.search(cleaned)
+        if not m_mod:
+            return None
+        return cleaned[:m_mod.start()] + f"\t{tag}\n\t" + cleaned[m_mod.start():]
+
+    _idx_html = "/opt/unetlab/html/themes/default/index.html"
+    if os.path.isfile(_idx_html):
+        _patch_host_text_file(
+            _idx_html,
+            _importmap_ok,
+            "themes/default/index.html ES-module importmap for lab-shell cache-buster",
+            _tf_labshell_importmap,
+        )
+
     return fail_count == 0, ok_count, fail_count
 
 
@@ -2940,6 +3091,8 @@ def rollback(host_only=False):
             "/opt/unetlab/config_scripts/init_srlinux-ixr-d3l.sh",
             "/opt/unetlab/config_scripts/init_xrd.sh",
             "/opt/unetlab/scripts/mcp/ai_efficiency.py",
+            "/opt/unetlab/scripts/mcp/pnetlab-mcp.py",
+            "/opt/unetlab/html/themes/default/index.html",
             "/opt/unetlab/scripts/pnet-imgsync.sh",
             "/opt/unetlab/scripts/workers/import.sh",
             "/opt/unetlab/scripts/pki/pnet-pki.py",

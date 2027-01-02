@@ -243,7 +243,7 @@ def deploy_enhancements_js_and_index(root="/", dry_run=False, check_mode=False):
             if sh_path.endswith((".orig", ".tmp", ".bak")):
                 continue
             sh_ver = _file_ver(sh_path)
-            sh_pat = re.compile(rf'(/themes/[^/"\'\s>]+/islands/js/{re.escape(os.path.basename(sh_path))})(?:\?[^"\'\s>]+)?')
+            sh_pat = re.compile(rf'(src=["\']/themes/[^/"\'\s>]+/islands/js/{re.escape(os.path.basename(sh_path))})(?:\?[^"\'\s>]+)?')
             new_idx = sh_pat.sub(rf"\1?v={sh_ver}", new_idx)
         if "pnetlab-network-watcher-enhancements.js" not in new_idx:
             if "</body>" in new_idx:

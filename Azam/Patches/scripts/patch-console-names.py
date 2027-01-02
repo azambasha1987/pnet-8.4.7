@@ -47,7 +47,7 @@ TV_UPSTREAM_FIXED_RE = re.compile(
     r'if\(\s*/\^\(telnet\|ssh\|vnc\|spice\|winbox\):/i\.test\([A-Za-z_$][\w$]*\)\)\{[^}]{0,350}(?:"#"|\'#\')'
 )
 
-INDEX_SCRIPT_RE_TMPL = r'(/themes/[^/"\'\s>]+/islands/js/{fname})(?:\?[^"\'\s>]+)?'
+INDEX_SCRIPT_RE_TMPL = r'(src=["\']/themes/[^/"\'\s>]+/islands/js/{fname})(?:\?[^"\'\s>]+)?'
 INDEX_ANY_LABSHELL_RE = re.compile(
     r'(/themes/[^/"\'\s>]+/islands/js/lab-shell\.[^/"\'\s>?]+\.js)(\?[^"\'\s>]+)?'
 )

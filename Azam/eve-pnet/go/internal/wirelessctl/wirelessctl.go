@@ -683,6 +683,9 @@ func (s *Store) appendEvent(sid string, ev Event) {
 func (s *Store) ListLinks(sid string) []LinkStat {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	if len(s.links[sid]) == 0 {
+		return []LinkStat{}
+	}
 	return append([]LinkStat(nil), s.links[sid]...)
 }
 
@@ -690,6 +693,9 @@ func (s *Store) ListLinks(sid string) []LinkStat {
 func (s *Store) ListEvents(sid string) []Event {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	if len(s.events[sid]) == 0 {
+		return []Event{}
+	}
 	return append([]Event(nil), s.events[sid]...)
 }
 

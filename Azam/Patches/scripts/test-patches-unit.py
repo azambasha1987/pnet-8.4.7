@@ -1049,8 +1049,13 @@ class TestUpstream847DebFixes(unittest.TestCase):
         )
         self.assertIsNotNone(m_pc)
         new_blk_code = ast.literal_eval("(\n" + m_pc.group(1) + "\n)")
-        import textwrap
-        ns_pc = {"re": re}
+        import textwrap, time
+        ns_pc = {
+            "re": re,
+            "time": time,
+            "_CONF_PROMPT_RE": re.compile(rb"\(config[^)\r\n]*\)#\s*$"),
+            "_PROMPT_RE": re.compile(rb"[#>]\s*$"),
+        }
         exec(
             "def run_push(self, config_text):\n    errors = []\n"
             + textwrap.indent(textwrap.dedent(new_blk_code), "    ")

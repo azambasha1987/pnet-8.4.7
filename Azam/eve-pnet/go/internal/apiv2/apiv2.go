@@ -216,7 +216,7 @@ var RouteCatalog = []RouteDef{
 	{"GET", "/api/v2/sessions/{sid}/links/{lid}/capture/pcap", "downloadCaptureV2", "pcap", "Download captured .pcap file", "pcap:read"},
 	{"GET", "/api/v2/sessions/{sid}/layer3_addresses", "listL3V2", "discovery", "List passively snooped DHCPv4/ARP/ICMPv6 addresses", "sessions:read"},
 	{"DELETE", "/api/v2/sessions/{sid}/layer3_addresses", "clearL3V2", "discovery", "Clear snooped L3 addresses for session", "sessions:exec"},
-	{"GET", "/api/v2/sessions/{sid}/testbed", "getTestbedV2", "discovery", "Generate pyats, nornir, ansible, or sshconfig inventory", "sessions:read"},
+	{"GET", "/api/v2/sessions/{sid}/testbed", "getTestbedV2", "discovery", "Generate pyats, nornir, ansible, sshconfig, or json inventory", "sessions:read"},
 	{"GET", "/api/v2/events/stream", "streamEventsV2", "events", "Real-time SSE lifecycle event stream", "events:read"},
 	{"GET", "/api/v2/webhooks", "listWebhooksV2", "events", "List HMAC-signed webhooks", "admin:read"},
 	{"POST", "/api/v2/webhooks", "createWebhookV2", "events", "Create HMAC-signed webhook subscription", "webhooks:write"},
@@ -388,14 +388,20 @@ func (s *Service) resolveConsoleTarget(ctx context.Context, r *http.Request, sid
 					resolved := true
 					if len(parts) > 1 {
 						hval := strings.TrimSpace(parts[1])
-						if hval != "" && hval != "0" && hval != "1" {
+						if hval != "" && hval != "0" {
 							if net.ParseIP(hval) != nil {
 								host = hval
-							} else if hid, herr := strconv.Atoi(hval); herr == nil && hid > 1 {
-								hq := fmt.Sprintf("SELECT host_ip FROM hosts WHERE host_id=%d LIMIT 1;", hid)
+							} else if hid, herr := strconv.Atoi(hval); herr == nil && hid >= 1 {
+								hq := fmt.Sprintf("SELECT host_ip FROM cluster_hosts WHERE host_id=%d LIMIT 1;", hid)
 								hctx, hcancel := context.WithTimeout(ctx, 2*time.Second)
 								hip, herr2 := sqliteQueryFn(hctx, pnetDBPath, hq)
 								hcancel()
+								if herr2 != nil || net.ParseIP(strings.TrimSpace(hip)) == nil {
+									hqFallback := fmt.Sprintf("SELECT host_ip FROM hosts WHERE host_id=%d LIMIT 1;", hid)
+									hctx2, hcancel2 := context.WithTimeout(ctx, 2*time.Second)
+									hip, herr2 = sqliteQueryFn(hctx2, pnetDBPath, hqFallback)
+									hcancel2()
+								}
 								if herr2 == nil && net.ParseIP(strings.TrimSpace(hip)) != nil {
 									host = strings.TrimSpace(hip)
 								} else {
@@ -1114,12 +1120,17 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		lab := s.resolveSessionLab(r.Context(), r, segs[1])
-		tb, err := labspec.GenerateTestbed(lab, r.URL.Query().Get("format"), l3Map)
+		fmtParam := r.URL.Query().Get("format")
+		tb, err := labspec.GenerateTestbed(lab, fmtParam, l3Map)
 		if err != nil {
 			writeRFCError(w, reqID, 400, "bad_format", err.Error(), "")
 			return
 		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		if strings.EqualFold(strings.TrimSpace(fmtParam), "json") {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		} else {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		}
 		_, _ = io.WriteString(w, tb)
 		return
 

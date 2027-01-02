@@ -3,6 +3,8 @@ package proxy
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"hash/fnv"
 	"io"
@@ -151,6 +153,12 @@ type Handler struct {
 	upstreamAddr   string
 	mcpUpstreamURL string
 	mcpClient      *http.Client
+	mcpConfigPath  string
+	mcpCfgMu       sync.Mutex
+	mcpCfgModTime  time.Time
+	mcpCfgSize     int64
+	mcpCfgBridge   string
+	mcpCfgTokens   []mcpNativeToken
 	rp             *httputil.ReverseProxy
 	authClient     *auth.Client
 	PATs           *pat.Store
@@ -696,7 +704,79 @@ func (h *Handler) enforcePATv2Gate(w http.ResponseWriter, r *http.Request) bool 
 	return false
 }
 
-func mergeWirelessToolsIntoJSON(body []byte) ([]byte, bool) {
+type mcpNativeToken struct {
+	Hash  string `json:"hash"`
+	Pod   int    `json:"pod"`
+	Level string `json:"level"`
+}
+
+func (h *Handler) mcpConfigFilePath() string {
+	if strings.TrimSpace(h.mcpConfigPath) != "" {
+		return h.mcpConfigPath
+	}
+	return "/opt/unetlab/data/ai/config.json"
+}
+
+func (h *Handler) loadMCPConfig() (bool, string, []mcpNativeToken) {
+	cfgPath := h.mcpConfigFilePath()
+	st, err := os.Stat(cfgPath)
+	if err != nil {
+		return false, "", nil
+	}
+	h.mcpCfgMu.Lock()
+	defer h.mcpCfgMu.Unlock()
+	if !st.ModTime().IsZero() && st.ModTime().Equal(h.mcpCfgModTime) && st.Size() == h.mcpCfgSize {
+		return true, h.mcpCfgBridge, h.mcpCfgTokens
+	}
+	raw, err := os.ReadFile(cfgPath)
+	if err != nil {
+		return false, "", nil
+	}
+	var doc struct {
+		MCP struct {
+			BridgeSecret string           `json:"bridge_secret"`
+			Tokens       []mcpNativeToken `json:"tokens"`
+		} `json:"mcp"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return false, "", nil
+	}
+	h.mcpCfgModTime = st.ModTime()
+	h.mcpCfgSize = st.Size()
+	h.mcpCfgBridge = strings.TrimSpace(doc.MCP.BridgeSecret)
+	h.mcpCfgTokens = doc.MCP.Tokens
+	return true, h.mcpCfgBridge, h.mcpCfgTokens
+}
+
+func patHasScope(rec *pat.Record, want string) bool {
+	if rec == nil {
+		return false
+	}
+	for _, s := range rec.Scopes {
+		if s == want {
+			return true
+		}
+	}
+	return false
+}
+
+func patMCPLevel(rec *pat.Record) string {
+	switch {
+	case patHasScope(rec, "cli:exec"):
+		return "console"
+	case patHasScope(rec, "sessions:exec"):
+		return "operate"
+	case patHasScope(rec, "labs:write"):
+		return "build"
+	default:
+		return "read"
+	}
+}
+
+func mergeWirelessToolsIntoJSON(body []byte, tools []mcpext.ToolDef) ([]byte, bool) {
+	if len(tools) == 0 {
+		return body, true
+	}
 	var out map[string]any
 	if err := json.Unmarshal(body, &out); err != nil {
 		return nil, false
@@ -714,7 +794,7 @@ func mergeWirelessToolsIntoJSON(body []byte) ([]byte, bool) {
 			}
 		}
 	}
-	for _, wt := range mcpext.WirelessTools {
+	for _, wt := range tools {
 		if !seen[wt.Name] {
 			existing = append(existing, wt)
 		}
@@ -728,7 +808,10 @@ func mergeWirelessToolsIntoJSON(body []byte) ([]byte, bool) {
 	return merged, true
 }
 
-func mergeWirelessToolsIntoSSE(body []byte) ([]byte, bool) {
+func mergeWirelessToolsIntoSSE(body []byte, tools []mcpext.ToolDef) ([]byte, bool) {
+	if len(tools) == 0 {
+		return body, true
+	}
 	lines := strings.Split(string(body), "\n")
 	changed := false
 	for i, line := range lines {
@@ -740,7 +823,7 @@ func mergeWirelessToolsIntoSSE(body []byte) ([]byte, bool) {
 		if payload == "" || payload == "[DONE]" {
 			continue
 		}
-		if merged, ok := mergeWirelessToolsIntoJSON([]byte(payload)); ok {
+		if merged, ok := mergeWirelessToolsIntoJSON([]byte(payload), tools); ok {
 			suffix := ""
 			if strings.HasSuffix(line, "\r") {
 				suffix = "\r"
@@ -755,6 +838,12 @@ func mergeWirelessToolsIntoSSE(body []byte) ([]byte, bool) {
 	return []byte(strings.Join(lines, "\n")), true
 }
 
+func stripMCPBridgeHeaders(h http.Header) {
+	h.Del("X-PNET-MCP-Bridge-Secret")
+	h.Del("X-PNET-MCP-Pod")
+	h.Del("X-PNET-MCP-Level")
+}
+
 func copyMCPHeaders(dst, src http.Header) {
 	for _, key := range []string{"Authorization", "Content-Type", "Accept", "Mcp-Session-Id", "MCP-Protocol-Version", "Last-Event-ID"} {
 		if vals := src.Values(key); len(vals) > 0 {
@@ -763,9 +852,68 @@ func copyMCPHeaders(dst, src http.Header) {
 			}
 		}
 	}
+	stripMCPBridgeHeaders(dst)
 }
 
-func (h *Handler) forwardMCPUpstream(r *http.Request, body []byte) (*http.Response, error) {
+type mcpAuthCtx struct {
+	patRec       *pat.Record
+	bridgeSecret string
+	nativeLevel  string
+	nativeFound  bool
+	cfgPresent   bool
+}
+
+func (h *Handler) resolveMCPAuth(r *http.Request) mcpAuthCtx {
+	cfgPresent, bridgeSecret, nativeTokens := h.loadMCPConfig()
+	ctx := mcpAuthCtx{
+		bridgeSecret: bridgeSecret,
+		cfgPresent:   cfgPresent,
+	}
+	raw := auth.ExtractBearer(r)
+	if raw == "" {
+		return ctx
+	}
+	if pat.IsPATv2(raw) && h.PATs != nil {
+		if rec, err := h.PATs.Verify(raw); err == nil {
+			ctx.patRec = rec
+		}
+		return ctx
+	}
+	if cfgPresent {
+		sum := sha256.Sum256([]byte(strings.TrimSpace(raw)))
+		want := hex.EncodeToString(sum[:])
+		for _, tok := range nativeTokens {
+			if tok.Hash != "" && strings.EqualFold(tok.Hash, want) {
+				lv := strings.ToLower(strings.TrimSpace(tok.Level))
+				if lv == "" {
+					lv = "operate"
+				}
+				ctx.nativeFound = true
+				ctx.nativeLevel = lv
+				break
+			}
+		}
+	}
+	return ctx
+}
+
+func (m mcpAuthCtx) wirelessToolsForList() []mcpext.ToolDef {
+	if m.patRec != nil {
+		if patHasScope(m.patRec, "wireless:write") {
+			return mcpext.WirelessTools
+		}
+		if patHasScope(m.patRec, "wireless:read") {
+			return mcpext.ReadOnlyWirelessTools
+		}
+		return nil
+	}
+	if m.nativeFound && m.nativeLevel == "read" {
+		return mcpext.ReadOnlyWirelessTools
+	}
+	return mcpext.WirelessTools
+}
+
+func (h *Handler) forwardMCPUpstream(r *http.Request, body []byte, actx mcpAuthCtx) (*http.Response, error) {
 	var rd io.Reader
 	if body != nil {
 		rd = bytes.NewReader(body)
@@ -775,6 +923,12 @@ func (h *Handler) forwardMCPUpstream(r *http.Request, body []byte) (*http.Respon
 		return nil, err
 	}
 	copyMCPHeaders(req.Header, r.Header)
+	if actx.patRec != nil && actx.bridgeSecret != "" {
+		req.Header.Del("Authorization")
+		req.Header.Set("X-PNET-MCP-Bridge-Secret", actx.bridgeSecret)
+		req.Header.Set("X-PNET-MCP-Pod", strconv.Itoa(actx.patRec.Pod))
+		req.Header.Set("X-PNET-MCP-Level", patMCPLevel(actx.patRec))
+	}
 	if req.Header.Get("Content-Type") == "" && body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -807,13 +961,16 @@ func (h *Handler) verifyMCPUpstreamAuth(r *http.Request) (int, error) {
 	return resp.StatusCode, nil
 }
 
-func (h *Handler) writeWirelessToolsOnly(w http.ResponseWriter, rpcID any) {
+func (h *Handler) writeWirelessToolsOnly(w http.ResponseWriter, rpcID any, tools []mcpext.ToolDef) {
+	if tools == nil {
+		tools = []mcpext.ToolDef{}
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"jsonrpc": "2.0",
 		"id":      rpcID,
-		"result":  map[string]any{"tools": mcpext.WirelessTools},
+		"result":  map[string]any{"tools": tools},
 	})
 }
 
@@ -852,12 +1009,15 @@ func (h *Handler) handleMCPIntercept(w http.ResponseWriter, r *http.Request) boo
 	if r.URL.Path != "/mcp" && r.URL.Path != "/mcp/" {
 		return false
 	}
+	stripMCPBridgeHeaders(r.Header)
+	actx := h.resolveMCPAuth(r)
+
 	// Streamable HTTP session/SSE channel (GET/DELETE) forwarded when native 8.4.7 MCP is configured.
 	if r.Method != http.MethodPost {
 		if h.mcpUpstreamURL == "" || h.mcpClient == nil || (r.Method != http.MethodGet && r.Method != http.MethodDelete) {
 			return false
 		}
-		resp, err := h.forwardMCPUpstream(r, nil)
+		resp, err := h.forwardMCPUpstream(r, nil, actx)
 		if err != nil {
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
 			w.WriteHeader(http.StatusBadGateway)
@@ -890,7 +1050,36 @@ func (h *Handler) handleMCPIntercept(w http.ResponseWriter, r *http.Request) boo
 			Arguments json.RawMessage `json:"arguments"`
 		}
 		if err := json.Unmarshal(rpc.Params, &params); err == nil && mcpext.IsWirelessTool(params.Name) {
-			if h.mcpUpstreamURL != "" && h.mcpClient != nil {
+			isRO := mcpext.IsReadOnlyWirelessTool(params.Name)
+			if actx.patRec != nil {
+				allowed := (isRO && (patHasScope(actx.patRec, "wireless:read") || patHasScope(actx.patRec, "wireless:write"))) ||
+					(!isRO && patHasScope(actx.patRec, "wireless:write"))
+				if !allowed {
+					need := "wireless:write"
+					if isRO {
+						need = "wireless:read"
+					}
+					w.Header().Set("Content-Type", "application/json; charset=utf-8")
+					w.WriteHeader(http.StatusForbidden)
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"jsonrpc": "2.0",
+						"id":      rpc.ID,
+						"error":   map[string]any{"code": -32003, "message": "missing required scope: " + need},
+					})
+					return true
+				}
+			} else if actx.nativeFound {
+				if !isRO && actx.nativeLevel == "read" {
+					w.Header().Set("Content-Type", "application/json; charset=utf-8")
+					w.WriteHeader(http.StatusForbidden)
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"jsonrpc": "2.0",
+						"id":      rpc.ID,
+						"error":   map[string]any{"code": -32003, "message": "read-level MCP token cannot invoke mutating wireless tool"},
+					})
+					return true
+				}
+			} else if h.mcpUpstreamURL != "" && h.mcpClient != nil {
 				if authStatus, authErr := h.verifyMCPUpstreamAuth(r); authErr != nil {
 					w.Header().Set("Content-Type", "application/json; charset=utf-8")
 					w.WriteHeader(http.StatusBadGateway)
@@ -930,7 +1119,7 @@ func (h *Handler) handleMCPIntercept(w http.ResponseWriter, r *http.Request) boo
 		if h.mcpUpstreamURL == "" || h.mcpClient == nil {
 			return false
 		}
-		resp, ferr := h.forwardMCPUpstream(r, raw)
+		resp, ferr := h.forwardMCPUpstream(r, raw, actx)
 		if ferr != nil {
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
 			w.WriteHeader(http.StatusBadGateway)
@@ -945,15 +1134,16 @@ func (h *Handler) handleMCPIntercept(w http.ResponseWriter, r *http.Request) boo
 		return true
 
 	case "tools/list":
+		wlTools := actx.wirelessToolsForList()
 		var (
 			status int
 			hdr    http.Header
 			body   []byte
 		)
 		if h.mcpUpstreamURL != "" && h.mcpClient != nil {
-			resp, ferr := h.forwardMCPUpstream(r, raw)
+			resp, ferr := h.forwardMCPUpstream(r, raw, actx)
 			if ferr != nil {
-				h.writeWirelessToolsOnly(w, rpc.ID)
+				h.writeWirelessToolsOnly(w, rpc.ID, wlTools)
 				return true
 			}
 			status = resp.StatusCode
@@ -975,9 +1165,9 @@ func (h *Handler) handleMCPIntercept(w http.ResponseWriter, r *http.Request) boo
 				ok     bool
 			)
 			if strings.Contains(ct, "text/event-stream") {
-				merged, ok = mergeWirelessToolsIntoSSE(body)
+				merged, ok = mergeWirelessToolsIntoSSE(body, wlTools)
 			} else {
-				merged, ok = mergeWirelessToolsIntoJSON(body)
+				merged, ok = mergeWirelessToolsIntoJSON(body, wlTools)
 			}
 			if ok {
 				hdr.Set("Content-Length", strconv.Itoa(len(merged)))
@@ -988,7 +1178,7 @@ func (h *Handler) handleMCPIntercept(w http.ResponseWriter, r *http.Request) boo
 			}
 		}
 		if status == http.StatusMethodNotAllowed || status == http.StatusNotFound {
-			h.writeWirelessToolsOnly(w, rpc.ID)
+			h.writeWirelessToolsOnly(w, rpc.ID, wlTools)
 			return true
 		}
 		writeCapturedResponse(w, status, hdr, body)
@@ -998,7 +1188,7 @@ func (h *Handler) handleMCPIntercept(w http.ResponseWriter, r *http.Request) boo
 		if h.mcpUpstreamURL == "" || h.mcpClient == nil {
 			return false
 		}
-		resp, ferr := h.forwardMCPUpstream(r, raw)
+		resp, ferr := h.forwardMCPUpstream(r, raw, actx)
 		if ferr != nil {
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
 			w.WriteHeader(http.StatusBadGateway)

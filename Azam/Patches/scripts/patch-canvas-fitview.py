@@ -55,7 +55,7 @@ J_RE = re.compile(
     r'\{\.\.\.(?P=item),selected:!0\}:(?P=item)\)\}'
 )
 
-INDEX_SCRIPT_RE_TMPL = r'(/themes/[^/"\'\s>]+/islands/js/{fname})(?:\?[^"\'\s>]+)?'
+INDEX_SCRIPT_RE_TMPL = r'(src=["\']/themes/[^/"\'\s>]+/islands/js/{fname})(?:\?[^"\'\s>]+)?'
 INDEX_ANY_LABSHELL_RE = re.compile(
     r'(/themes/[^/"\'\s>]+/islands/js/lab-shell\.[^/"\'\s>?]+\.js)(\?[^"\'\s>]+)?'
 )

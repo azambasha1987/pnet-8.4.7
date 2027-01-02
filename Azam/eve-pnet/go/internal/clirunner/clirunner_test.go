@@ -433,3 +433,123 @@ func TestIACFilterSplitAcrossChunks(t *testing.T) {
 		t.Fatalf("expected IAC refusal %x, got %x", wantRep, repAll)
 	}
 }
+
+func TestEnableEscalationInExecAndConfigModes(t *testing.T) {
+	for _, mode := range []string{"exec", "config"} {
+		t.Run(mode, func(t *testing.T) {
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatalf("listen: %v", err)
+			}
+			defer ln.Close()
+			seenCh := make(chan []string, 1)
+			go func() {
+				c, aerr := ln.Accept()
+				if aerr != nil {
+					return
+				}
+				defer c.Close()
+				priv := false
+				inConf := false
+				prompt := func() string {
+					if inConf {
+						return "R1(config)# "
+					}
+					if priv {
+						return "R1# "
+					}
+					return "R1> "
+				}
+				_, _ = c.Write([]byte(prompt()))
+				buf := make([]byte, 1024)
+				var rem string
+				var seen []string
+				for {
+					n, rerr := c.Read(buf)
+					if n > 0 {
+						rem += string(buf[:n])
+						for {
+							idx := strings.IndexAny(rem, "\r\n")
+							if idx < 0 {
+								break
+							}
+							line := strings.TrimSpace(rem[:idx])
+							rem = rem[idx+1:]
+							if line == "" {
+								_, _ = c.Write([]byte("\r\n" + prompt()))
+								continue
+							}
+							seen = append(seen, line)
+							switch {
+							case line == "enable":
+								priv = true
+								_, _ = c.Write([]byte("enable\r\n" + prompt()))
+							case line == "configure terminal":
+								if priv {
+									inConf = true
+									_, _ = c.Write([]byte("configure terminal\r\n" + prompt()))
+								} else {
+									_, _ = c.Write([]byte("configure terminal\r\n% Invalid input\r\n" + prompt()))
+								}
+							case line == "end":
+								inConf = false
+								_, _ = c.Write([]byte("end\r\n" + prompt()))
+							case line == "show privilege":
+								_, _ = c.Write([]byte("show privilege\r\nCurrent privilege level is 15\r\n" + prompt()))
+							default:
+								_, _ = c.Write([]byte(line + "\r\nok\r\n" + prompt()))
+							}
+						}
+					}
+					if rerr != nil {
+						seenCh <- seen
+						return
+					}
+				}
+			}()
+
+			cm := consolemux.NewManager(nil, nil)
+			defer cm.CloseAll()
+			mgr := NewManager(cm, nil)
+			cmds := []string{"show privilege"}
+			if mode == "config" {
+				cmds = []string{"interface Loopback97"}
+			}
+			job, err := mgr.Submit(Request{
+				SessionID: "1",
+				NodeID:    "1",
+				Target:    ln.Addr().String(),
+				Driver:    "ios",
+				Mode:      mode,
+				Commands:  cmds,
+				TimeoutS:  5,
+			})
+			if err != nil {
+				t.Fatalf("submit: %v", err)
+			}
+			done, ok := mgr.Wait(context.Background(), job.ID)
+			cm.CloseAll()
+			if !ok || done.Status != "completed" || len(done.Results) != 1 || done.Results[0].Error != "" {
+				t.Fatalf("unexpected job result: ok=%v job=%+v", ok, done)
+			}
+			if mode == "exec" && !strings.Contains(done.Results[0].Raw, "level is 15") {
+				t.Fatalf("expected privilege level 15 after enable escalation, got %q", done.Results[0].Raw)
+			}
+			select {
+			case seen := <-seenCh:
+				foundEnable := false
+				for _, s := range seen {
+					if s == "enable" {
+						foundEnable = true
+						break
+					}
+				}
+				if !foundEnable {
+					t.Fatalf("expected enable command sent, saw %v", seen)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("timed out waiting for fake console transcript")
+			}
+		})
+	}
+}

@@ -335,6 +335,39 @@ func TestGetTestbedV2PopulatedFromSessionLabAndSnoop(t *testing.T) {
 	if rec3.Code != 200 || !strings.Contains(rec3.Body.String(), "node-1 ansible_host=10.10.1.1") {
 		t.Fatalf("expected snoop fallback nodes, got %d %s", rec3.Code, rec3.Body.String())
 	}
+
+	// JSON format returns application/json with valid devices array.
+	req4 := httptest.NewRequest(http.MethodGet, "/api/v2/sessions/12/testbed?format=json", nil)
+	req4.Header.Set("Authorization", "Bearer "+rawRO)
+	rec4 := httptest.NewRecorder()
+	svc.ServeHTTP(rec4, req4)
+	if rec4.Code != 200 || !strings.Contains(rec4.Header().Get("Content-Type"), "application/json") || !strings.Contains(rec4.Body.String(), `"mgmt_ip": "10.10.1.1"`) {
+		t.Fatalf("expected json testbed, got %d ct=%q body=%s", rec4.Code, rec4.Header().Get("Content-Type"), rec4.Body.String())
+	}
+}
+
+func TestResolveConsoleTargetClusterHosts(t *testing.T) {
+	origSQL := sqliteQueryFn
+	defer func() { sqliteQueryFn = origSQL }()
+	svc := &Service{}
+	sqliteQueryFn = func(ctx context.Context, dbPath, q string) (string, error) {
+		if strings.Contains(q, "node_session_nid=1") {
+			return "30001|0", nil
+		}
+		if strings.Contains(q, "node_session_nid=2") {
+			return "30002|1", nil
+		}
+		if strings.Contains(q, "FROM cluster_hosts WHERE host_id=1") {
+			return "192.168.1.18", nil
+		}
+		return "", nil
+	}
+	if got := svc.resolveConsoleTarget(context.Background(), nil, "99", "1"); got != "127.0.0.1:30001" {
+		t.Fatalf("host_id=0 expected 127.0.0.1:30001, got %q", got)
+	}
+	if got := svc.resolveConsoleTarget(context.Background(), nil, "99", "2"); got != "192.168.1.18:30002" {
+		t.Fatalf("host_id=1 expected 192.168.1.18:30002, got %q", got)
+	}
 }
 
 func TestExecNodeCLIV2ResolvesTCPTelnetAndCloseStopsPCAP(t *testing.T) {
@@ -372,7 +405,7 @@ func TestExecNodeCLIV2ResolvesTCPTelnetAndCloseStopsPCAP(t *testing.T) {
 	_, portStr, _ := net.SplitHostPort(ln.Addr().String())
 	sqliteQueryFn = func(ctx context.Context, dbPath, q string) (string, error) {
 		if strings.Contains(q, "FROM node_sessions") {
-			return portStr + "|1", nil
+			return portStr + "|0", nil
 		}
 		return "", nil
 	}

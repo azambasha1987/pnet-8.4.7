@@ -20,6 +20,7 @@ import (
 type DriverProfile struct {
 	Name          string
 	DisablePager  string
+	EnableCmd     string
 	ConfigEnter   string
 	ConfigExit    string
 	DoPrefix      bool
@@ -28,20 +29,20 @@ type DriverProfile struct {
 
 // Drivers covers 14+ multi-vendor network OSes out of the box (far beyond CML's Cisco-centric Unicon).
 var Drivers = map[string]DriverProfile{
-	"ios":      {Name: "ios", DisablePager: "terminal length 0", ConfigEnter: "configure terminal", ConfigExit: "end", DoPrefix: true, PromptPattern: `(?m)[\w.\-]+(\([\w\-]+\))?[#>]\s*$`},
-	"iosxe":    {Name: "iosxe", DisablePager: "terminal length 0", ConfigEnter: "configure terminal", ConfigExit: "end", DoPrefix: true, PromptPattern: `(?m)[\w.\-]+(\([\w\-]+\))?[#>]\s*$`},
+	"ios":      {Name: "ios", DisablePager: "terminal length 0", EnableCmd: "enable", ConfigEnter: "configure terminal", ConfigExit: "end", DoPrefix: true, PromptPattern: `(?m)[\w.\-]+(\([\w\-]+\))?[#>]\s*$`},
+	"iosxe":    {Name: "iosxe", DisablePager: "terminal length 0", EnableCmd: "enable", ConfigEnter: "configure terminal", ConfigExit: "end", DoPrefix: true, PromptPattern: `(?m)[\w.\-]+(\([\w\-]+\))?[#>]\s*$`},
 	"nxos":     {Name: "nxos", DisablePager: "terminal length 0", ConfigEnter: "configure terminal", ConfigExit: "end", DoPrefix: false, PromptPattern: `(?m)[\w.\-]+(\([\w\-]+\))?[#>]\s*$`},
 	"iosxr":    {Name: "iosxr", DisablePager: "terminal length 0", ConfigEnter: "configure terminal", ConfigExit: "commit\nend", DoPrefix: true, PromptPattern: `(?m)[\w./:\-]+(\([\w\-]+\))?#\s*$`},
-	"eos":      {Name: "eos", DisablePager: "terminal length 0", ConfigEnter: "configure terminal", ConfigExit: "end", DoPrefix: false, PromptPattern: `(?m)[\w.\-]+(\([\w\-]+\))?[#>]\s*$`},
+	"eos":      {Name: "eos", DisablePager: "terminal length 0", EnableCmd: "enable", ConfigEnter: "configure terminal", ConfigExit: "end", DoPrefix: false, PromptPattern: `(?m)[\w.\-]+(\([\w\-]+\))?[#>]\s*$`},
 	"junos":    {Name: "junos", DisablePager: "set cli screen-length 0", ConfigEnter: "configure", ConfigExit: "commit and-quit", DoPrefix: false, PromptPattern: `(?m)[\w.\-@]+[>#]\s*$`},
 	"srl":      {Name: "srl", DisablePager: "environment complete-on-space false", ConfigEnter: "enter candidate", ConfigExit: "commit stay\nquit", DoPrefix: false, PromptPattern: `(?m)(?:--\{.*\}--\[.*\]--|[\w.\-]+#)\s*$`},
-	"asa":      {Name: "asa", DisablePager: "terminal pager 0", ConfigEnter: "configure terminal", ConfigExit: "end", DoPrefix: false, PromptPattern: `(?m)[\w.\-]+(\([\w\-]+\))?[#>]\s*$`},
-	"ftd":      {Name: "ftd", DisablePager: "terminal pager 0", ConfigEnter: "configure terminal", ConfigExit: "end", DoPrefix: false, PromptPattern: `(?m)[>#]\s*$`},
+	"asa":      {Name: "asa", DisablePager: "terminal pager 0", EnableCmd: "enable", ConfigEnter: "configure terminal", ConfigExit: "end", DoPrefix: false, PromptPattern: `(?m)[\w.\-]+(\([\w\-]+\))?[#>]\s*$`},
+	"ftd":      {Name: "ftd", DisablePager: "terminal pager 0", EnableCmd: "enable", ConfigEnter: "configure terminal", ConfigExit: "end", DoPrefix: false, PromptPattern: `(?m)[>#]\s*$`},
 	"panos":    {Name: "panos", DisablePager: "set cli pager off", ConfigEnter: "configure", ConfigExit: "commit\nexit", DoPrefix: false, PromptPattern: `(?m)[\w.\-@]+[>#]\s*$`},
 	"vyos":     {Name: "vyos", DisablePager: "terminal length 0", ConfigEnter: "configure", ConfigExit: "commit\nsave\nexit", DoPrefix: false, PromptPattern: `(?m)[\w.\-@:~\s/]+[$#]\s*$`},
 	"mikrotik": {Name: "mikrotik", DisablePager: "", ConfigEnter: "", ConfigExit: "", DoPrefix: false, PromptPattern: `(?m)\[[\w.\-@/ ]+\]\s*>\s*$`},
 	"linux":    {Name: "linux", DisablePager: "", ConfigEnter: "", ConfigExit: "", DoPrefix: false, PromptPattern: `(?m)(?:[\w.\-]+@[\w.\-]+:[^\r\n]*|\[[\w.\-]+@[\w.\-]+ [^\]]+\]|[\w.\-]+:[~\/][^\r\n]*)[#$]\s*$`},
-	"iol":      {Name: "iol", DisablePager: "terminal length 0", ConfigEnter: "configure terminal", ConfigExit: "end", DoPrefix: true, PromptPattern: `(?m)[\w.\-]+(\([\w\-]+\))?[#>]\s*$`},
+	"iol":      {Name: "iol", DisablePager: "terminal length 0", EnableCmd: "enable", ConfigEnter: "configure terminal", ConfigExit: "end", DoPrefix: true, PromptPattern: `(?m)[\w.\-]+(\([\w\-]+\))?[#>]\s*$`},
 }
 
 // ResolveDriver maps template name or explicit driver into a DriverProfile.
@@ -94,9 +95,10 @@ type Request struct {
 	Driver    string   `json:"driver,omitempty"`
 	Mode      string   `json:"mode,omitempty"`  // exec | config | shell
 	Parse     string   `json:"parse,omitempty"` // none | textfsm | auto
-	Commands  []string `json:"commands"`
-	TimeoutS  int      `json:"timeout_s,omitempty"`
-	Async     bool     `json:"async,omitempty"`
+	Commands       []string `json:"commands"`
+	TimeoutS       int      `json:"timeout_s,omitempty"`
+	Async          bool     `json:"async,omitempty"`
+	EnablePassword string   `json:"enable_password,omitempty"`
 }
 
 // CommandResult captures output of a single CLI command.
@@ -351,6 +353,86 @@ func sendAndWaitPrompt(ctx context.Context, sub *consolemux.Subscriber, promptRe
 	}
 }
 
+var passwordPromptRe = regexp.MustCompile(`(?i)password:\s*$`)
+
+func ensurePrivilegedExec(ctx context.Context, sub *consolemux.Subscriber, promptRe *regexp.Regexp, req Request, drv DriverProfile, timeout time.Duration, iac *iacFilter, initial string) error {
+	if strings.TrimSpace(drv.EnableCmd) == "" {
+		return nil
+	}
+	probeTimeout := 4 * time.Second
+	if timeout > 0 && timeout < probeTimeout {
+		probeTimeout = timeout
+	}
+	readUntil := func(cmd string, re *regexp.Regexp, to time.Duration) (string, error) {
+		if _, err := sub.Write([]byte(cmd + "\r")); err != nil {
+			return "", err
+		}
+		var out strings.Builder
+		deadline := time.After(to)
+		for {
+			select {
+			case chunk, ok := <-sub.Ch:
+				if !ok {
+					return stripANSI(out.String()), errors.New("console closed")
+				}
+				if iac != nil {
+					cl, rep := iac.Process(chunk)
+					if len(rep) > 0 {
+						_, _ = sub.Write(rep)
+					}
+					chunk = cl
+				}
+				out.Write(chunk)
+				cur := stripANSI(out.String())
+				if re.MatchString(cur) {
+					return cur, nil
+				}
+			case <-deadline:
+				return stripANSI(out.String()), errors.New("timed out waiting for prompt during enable escalation")
+			case <-ctx.Done():
+				return stripANSI(out.String()), ctx.Err()
+			}
+		}
+	}
+
+	trimmed := strings.TrimSpace(initial)
+	if !promptRe.MatchString(initial) {
+		var err error
+		initial, err = readUntil("", promptRe, probeTimeout)
+		if err != nil {
+			return err
+		}
+		trimmed = strings.TrimSpace(initial)
+	}
+	if strings.HasSuffix(trimmed, "#") {
+		return nil
+	}
+	if !strings.HasSuffix(trimmed, ">") {
+		return nil
+	}
+	enableOrPassRe := regexp.MustCompile(`(?i)(?:password:\s*$|` + drv.PromptPattern + `)`)
+	out, err := readUntil(drv.EnableCmd, enableOrPassRe, probeTimeout)
+	if err != nil {
+		return fmt.Errorf("failed to escalate via %q: %w", drv.EnableCmd, err)
+	}
+	if passwordPromptRe.MatchString(strings.TrimSpace(out)) {
+		if req.EnablePassword == "" {
+			// Best-effort abort back to prompt and report clearly.
+			_, _ = sub.Write([]byte("\r"))
+			drainBriefly(sub, 150*time.Millisecond, iac)
+			return errors.New("enable password required to escalate from '>' to '#'")
+		}
+		out, err = readUntil(req.EnablePassword, enableOrPassRe, probeTimeout)
+		if err != nil {
+			return fmt.Errorf("enable password failed: %w", err)
+		}
+	}
+	if !strings.HasSuffix(strings.TrimSpace(out), "#") {
+		return fmt.Errorf("could not reach privileged '#' prompt after %q", drv.EnableCmd)
+	}
+	return nil
+}
+
 func (m *Manager) execConfigBatch(ctx context.Context, job *Job, req Request, drv DriverProfile, wantParse bool) error {
 	if m.mux == nil {
 		return errors.New("consolemux unavailable")
@@ -378,19 +460,32 @@ func (m *Manager) execConfigBatch(ctx context.Context, job *Job, req Request, dr
 		iac = &iacFilter{}
 	}
 	cmdTimeout := time.Duration(maxInt(req.TimeoutS, 15)) * time.Second
-	drainBriefly(sub, 180*time.Millisecond, iac)
+	drained := drainBriefly(sub, 180*time.Millisecond, iac)
+	if drv.EnableCmd != "" {
+		if err := ensurePrivilegedExec(ctx, sub, promptRe, req, drv, cmdTimeout, iac, drained); err != nil {
+			return err
+		}
+	}
 	if drv.DisablePager != "" {
 		_, _ = sub.Write([]byte(drv.DisablePager + "\r"))
 		drainBriefly(sub, 250*time.Millisecond, iac)
 	}
+	inConfig := false
 	if strings.TrimSpace(drv.ConfigEnter) != "" {
-		if _, err := sendAndWaitPrompt(ctx, sub, promptRe, drv.ConfigEnter, cmdTimeout, iac); err != nil {
+		enterOut, err := sendAndWaitPrompt(ctx, sub, promptRe, drv.ConfigEnter, cmdTimeout, iac)
+		if err != nil {
 			return fmt.Errorf("enter config mode (%q): %w", drv.ConfigEnter, err)
 		}
+		if strings.Contains(enterOut, "% Invalid input") ||
+			strings.Contains(enterOut, "% Unknown command") ||
+			strings.Contains(enterOut, "Translating ") {
+			return fmt.Errorf("enter config mode (%q) rejected: %s", drv.ConfigEnter, enterOut)
+		}
+		inConfig = true
 	}
-	// Always attempt graceful ConfigExit (split on \n for multi-line exits like iosxr/srl/panos).
+	// Always attempt graceful ConfigExit (split on \n for multi-line exits like iosxr/srl/panos) when entered.
 	defer func() {
-		if strings.TrimSpace(drv.ConfigExit) == "" {
+		if !inConfig || strings.TrimSpace(drv.ConfigExit) == "" {
 			return
 		}
 		exitCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -462,31 +557,38 @@ func (m *Manager) execViaConsoleMux(ctx context.Context, req Request, drv Driver
 		iac = &iacFilter{}
 	}
 	// Drain any stale buffered banner/prompt bytes before sending commands.
-	drainBriefly(sub, 180*time.Millisecond, iac)
+	drained := drainBriefly(sub, 180*time.Millisecond, iac)
+	cmdTimeout := time.Duration(maxInt(req.TimeoutS, 15)) * time.Second
+	if drv.EnableCmd != "" && req.Mode != "shell" {
+		_ = ensurePrivilegedExec(ctx, sub, promptRe, req, drv, cmdTimeout, iac, drained)
+	}
 	if drv.DisablePager != "" && req.Mode != "shell" {
 		_, _ = sub.Write([]byte(drv.DisablePager + "\r"))
 		drainBriefly(sub, 250*time.Millisecond, iac)
 	}
-	return sendAndWaitPrompt(ctx, sub, promptRe, cmd, time.Duration(maxInt(req.TimeoutS, 15))*time.Second, iac)
+	return sendAndWaitPrompt(ctx, sub, promptRe, cmd, cmdTimeout, iac)
 }
 
-func drainBriefly(sub *consolemux.Subscriber, d time.Duration, iac *iacFilter) {
+func drainBriefly(sub *consolemux.Subscriber, d time.Duration, iac *iacFilter) string {
+	var out strings.Builder
 	t := time.NewTimer(d)
 	defer t.Stop()
 	for {
 		select {
 		case chunk, ok := <-sub.Ch:
 			if !ok {
-				return
+				return stripANSI(out.String())
 			}
 			if iac != nil {
-				_, rep := iac.Process(chunk)
+				cl, rep := iac.Process(chunk)
 				if len(rep) > 0 {
 					_, _ = sub.Write(rep)
 				}
+				chunk = cl
 			}
+			out.Write(chunk)
 		case <-t.C:
-			return
+			return stripANSI(out.String())
 		}
 	}
 }

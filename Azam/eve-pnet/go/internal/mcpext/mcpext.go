@@ -76,6 +76,30 @@ func IsWirelessTool(name string) bool {
 	return strings.HasPrefix(name, "wireless_")
 }
 
+var readOnlyWirelessToolSet = map[string]bool{
+	"wireless_get_model":     true,
+	"wireless_list_links":    true,
+	"wireless_roam_events":   true,
+	"wireless_heatmap_check": true,
+	"wireless_truth":         true,
+}
+
+// IsReadOnlyWirelessTool reports whether a wireless_* tool is strictly read-only.
+func IsReadOnlyWirelessTool(name string) bool {
+	return readOnlyWirelessToolSet[name]
+}
+
+// ReadOnlyWirelessTools lists the 5 non-mutating wireless MCP tools exposed to read-only tokens.
+var ReadOnlyWirelessTools = func() []ToolDef {
+	out := make([]ToolDef, 0, len(readOnlyWirelessToolSet))
+	for _, t := range WirelessTools {
+		if readOnlyWirelessToolSet[t.Name] {
+			out = append(out, t)
+		}
+	}
+	return out
+}()
+
 // CallTool executes one additive wireless MCP tool directly against wirelessctl.Store and pcapctl.Manager.
 func CallTool(st *wirelessctl.Store, pcapMgr *pcapctl.Manager, name string, rawArgs json.RawMessage) (any, bool) {
 	if st == nil || !IsWirelessTool(name) {

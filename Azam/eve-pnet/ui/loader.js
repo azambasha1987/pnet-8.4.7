@@ -301,12 +301,13 @@ export function createModal(title) {
       const backs = document.querySelectorAll('.ep-modal-backdrop');
       if (backs.length && backs[backs.length - 1] === backdrop) {
         ev.preventDefault();
+        ev.stopPropagation();
         doClose();
       }
     }
   };
   const doClose = () => {
-    document.removeEventListener('keydown', onKey);
+    window.removeEventListener('keydown', onKey, true);
     backdrop.remove();
   };
   backdrop._epClose = doClose;
@@ -318,7 +319,7 @@ export function createModal(title) {
   backdrop.addEventListener('click', (e) => {
     if (e.target === backdrop) doClose();
   });
-  document.addEventListener('keydown', onKey);
+  window.addEventListener('keydown', onKey, true);
   document.body.appendChild(backdrop);
   return { backdrop, modal, body, close: doClose };
 }

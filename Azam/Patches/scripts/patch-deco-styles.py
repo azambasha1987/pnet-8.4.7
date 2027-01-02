@@ -111,7 +111,7 @@ RF_DPNQ_RE = re.compile(
     r'return\'<div id="customText\'\+e\.id\+\'" class="customShape customText context-menu ck-content" data-path="\'\+e\.id\+\'" name="\'\+(?P<esc>[A-Za-z_$][\w$]*)\(t\|\|""\)\+\'" style=\'\+s\+r\+s\+">"\+i\+"</div>"'
 )
 
-INDEX_SCRIPT_RE_TMPL = r'(/themes/[^/"\'\s>]+/islands/js/{fname})(?:\?[^"\'\s>]+)?'
+INDEX_SCRIPT_RE_TMPL = r'(src=["\']/themes/[^/"\'\s>]+/islands/js/{fname})(?:\?[^"\'\s>]+)?'
 INDEX_ANY_LABSHELL_RE = re.compile(
     r'(/themes/[^/"\'\s>]+/islands/js/lab-shell\.[^/"\'\s>?]+\.js)(\?[^"\'\s>]+)?'
 )

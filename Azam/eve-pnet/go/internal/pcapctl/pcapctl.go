@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"eve-pnet/internal/common"
@@ -51,6 +52,7 @@ type Session struct {
 	StoppedAt  int64              `json:"stopped_at,omitempty"`
 	Error      string             `json:"error,omitempty"`
 	cancel     context.CancelFunc `json:"-"`
+	done       chan struct{}      `json:"-"`
 }
 
 // Manager runs sandboxed containerless tcpdump captures with strict limits.
@@ -70,6 +72,36 @@ func NewManager(dir string) *Manager {
 		dir:      dir,
 		sessions: make(map[string]*Session),
 	}
+}
+
+// bpfSyntaxCheckFn is overridable in unit tests.
+var bpfSyntaxCheckFn = defaultBPFSyntaxCheck
+
+func defaultBPFSyntaxCheck(ctx context.Context, iface, expr string) error {
+	expr = strings.TrimSpace(expr)
+	if expr == "" {
+		return nil
+	}
+	if _, err := exec.LookPath("tcpdump"); err != nil {
+		return nil
+	}
+	checkIface := "lo"
+	if iface != "" {
+		if _, err := os.Stat(filepath.Join("/sys/class/net", iface)); err == nil {
+			checkIface = iface
+		}
+	}
+	cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(cctx, "tcpdump", "-d", "-i", checkIface, expr).CombinedOutput()
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if msg == "" {
+			msg = err.Error()
+		}
+		return fmt.Errorf("invalid BPF filter: %s", msg)
+	}
+	return nil
 }
 
 // ValidateBPF rejects shell metacharacters, leading option flags, or oversized expressions.
@@ -114,6 +146,9 @@ func (m *Manager) Start(sid, lid, iface, bpf string, maxPackets, maxTimeS int) (
 	if err := ValidateBPF(bpf); err != nil {
 		return nil, err
 	}
+	if err := bpfSyntaxCheckFn(context.Background(), iface, bpf); err != nil {
+		return nil, err
+	}
 	if maxPackets <= 0 {
 		maxPackets = 500
 	}
@@ -147,6 +182,7 @@ func (m *Manager) Start(sid, lid, iface, bpf string, maxPackets, maxTimeS int) (
 		State:      "running",
 		StartedAt:  time.Now().Unix(),
 		cancel:     cancel,
+		done:       make(chan struct{}),
 	}
 	m.mu.Lock()
 	m.sessions[key] = s
@@ -158,7 +194,18 @@ func (m *Manager) Start(sid, lid, iface, bpf string, maxPackets, maxTimeS int) (
 	}
 	go func() {
 		defer cancel()
+		defer close(s.done)
 		cmd := exec.CommandContext(ctx, "tcpdump", args...)
+		cmd.Cancel = func() error {
+			if cmd.Process == nil {
+				return os.ErrProcessDone
+			}
+			if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+				return cmd.Process.Kill()
+			}
+			return nil
+		}
+		cmd.WaitDelay = 2 * time.Second
 		err := cmd.Run()
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -181,7 +228,7 @@ func (m *Manager) Start(sid, lid, iface, bpf string, maxPackets, maxTimeS int) (
 	return m.clone(s), nil
 }
 
-// Stop terminates an active capture cleanly.
+// Stop terminates an active capture cleanly, waits for tcpdump to flush and exit, and populates FileSize.
 func (m *Manager) Stop(sid, lid string) (*Session, bool) {
 	key := sid + ":" + lid
 	m.mu.Lock()
@@ -193,27 +240,54 @@ func (m *Manager) Stop(sid, lid string) (*Session, bool) {
 	if s.cancel != nil {
 		s.cancel()
 	}
+	done := s.done
+	m.mu.Unlock()
+
+	if done != nil {
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+		}
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if st, serr := os.Stat(s.FilePath); serr == nil {
+		s.FileSize = st.Size()
+	}
 	if s.State == "running" {
 		s.State = "stopped"
 		s.StoppedAt = time.Now().Unix()
 	}
-	cp := m.clone(s)
-	m.mu.Unlock()
-	return cp, true
+	return m.clone(s), true
 }
 
 // StopAll terminates all active captures cleanly (e.g. on service shutdown).
 func (m *Manager) StopAll() {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	now := time.Now().Unix()
+	var dones []chan struct{}
 	for _, s := range m.sessions {
 		if s.cancel != nil {
 			s.cancel()
 		}
+		if s.done != nil {
+			dones = append(dones, s.done)
+		}
 		if s.State == "running" {
 			s.State = "stopped"
 			s.StoppedAt = now
+		}
+	}
+	m.mu.Unlock()
+
+	deadline := time.NewTimer(2 * time.Second)
+	defer deadline.Stop()
+	for _, ch := range dones {
+		select {
+		case <-ch:
+		case <-deadline.C:
+			return
 		}
 	}
 }
@@ -247,5 +321,6 @@ func (m *Manager) ListAll() []Session {
 func (m *Manager) clone(s *Session) *Session {
 	cp := *s
 	cp.cancel = nil
+	cp.done = nil
 	return &cp
 }

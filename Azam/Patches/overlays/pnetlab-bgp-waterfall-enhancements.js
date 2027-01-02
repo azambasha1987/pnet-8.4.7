@@ -485,7 +485,7 @@
 
   // Deduplicate existing .bw-modal synchronously on launch before any new competing request fires
   document.addEventListener('click', function (ev) {
-    var tr = ev.target && ev.target.closest && ev.target.closest('.action-bgpwaterfall, .bw-launch');
+    var tr = ev.target && ev.target.closest && ev.target.closest('.action-bgppath, .action-bgpwaterfall, .bw-launch');
     if (!tr) return;
     document.querySelectorAll('.bw-modal').forEach(function (m) {
       var cls = m.querySelector('.bw-close');

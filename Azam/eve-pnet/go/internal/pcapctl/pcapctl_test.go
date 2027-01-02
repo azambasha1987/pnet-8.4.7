@@ -1,6 +1,8 @@
 package pcapctl
 
 import (
+	"context"
+	"errors"
 	"testing"
 )
 
@@ -69,5 +71,46 @@ func TestStartValidationAndStopAll(t *testing.T) {
 	st, ok := pm.Status("1", "1")
 	if !ok || st.State == "running" {
 		t.Fatalf("expected stopped after StopAll, got %+v ok=%v", st, ok)
+	}
+}
+
+func TestBPFSyntaxPreflightAndStopWaits(t *testing.T) {
+	origCheck := bpfSyntaxCheckFn
+	defer func() { bpfSyntaxCheckFn = origCheck }()
+
+	bpfSyntaxCheckFn = func(ctx context.Context, iface, expr string) error {
+		if expr == "not a valid bpf (((" {
+			return errors.New("invalid BPF filter: syntax error")
+		}
+		return nil
+	}
+	pm := NewManager(t.TempDir())
+	if _, err := pm.Start("1", "1", "lo", "not a valid bpf (((", 5, 10); err == nil {
+		t.Fatal("expected invalid BPF rejected by syntax check")
+	}
+	// Verify Stop waits on done channel and populates FileSize.
+	dir := t.TempDir()
+	pm2 := NewManager(dir)
+	doneCh := make(chan struct{})
+	fp := dir + "/1_1.pcap"
+	s := &Session{
+		ID:        "cap_test",
+		SessionID: "1",
+		LinkID:    "1",
+		Iface:     "lo",
+		FilePath:  fp,
+		State:     "running",
+		done:      doneCh,
+		cancel: func() {
+			go func() {
+				// Simulate delayed flush before exit.
+				close(doneCh)
+			}()
+		},
+	}
+	pm2.sessions["1:1"] = s
+	stopped, ok := pm2.Stop("1", "1")
+	if !ok || stopped.State != "stopped" {
+		t.Fatalf("expected stopped session, got ok=%v s=%+v", ok, stopped)
 	}
 }

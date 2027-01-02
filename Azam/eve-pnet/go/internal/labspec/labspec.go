@@ -1,6 +1,7 @@
 package labspec
 
 import (
+	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -839,7 +840,7 @@ func importClabYAML(raw string) (Lab, error) {
 	return lab, nil
 }
 
-// GenerateTestbed renders automation inventory for pyats, nornir, ansible, or sshconfig.
+// GenerateTestbed renders automation inventory for pyats, nornir, ansible, sshconfig, or json.
 func GenerateTestbed(lab Lab, format string, l3Map map[string]string) (string, error) {
 	nodes := make([]Node, 0, len(lab.Nodes))
 	for _, n := range lab.Nodes {
@@ -872,6 +873,34 @@ func GenerateTestbed(lab Lab, format string, l3Map map[string]string) (string, e
 			ip := orDefault(l3Map[n.ID], orDefault(n.MgmtIP, "127.0.0.1"))
 			fmt.Fprintf(&sb, "Host %s\n  HostName %s\n  StrictHostKeyChecking no\n\n", n.Name, ip)
 		}
+	case "json":
+		type jsonDevice struct {
+			ID       string   `json:"id"`
+			Name     string   `json:"name"`
+			Template string   `json:"template"`
+			MgmtIP   string   `json:"mgmt_ip"`
+			Tags     []string `json:"tags"`
+		}
+		devs := make([]jsonDevice, 0, len(nodes))
+		for _, n := range nodes {
+			tags := make([]string, len(n.Tags))
+			copy(tags, n.Tags)
+			devs = append(devs, jsonDevice{
+				ID:       n.ID,
+				Name:     n.Name,
+				Template: n.Template,
+				MgmtIP:   orDefault(l3Map[n.ID], orDefault(n.MgmtIP, "127.0.0.1")),
+				Tags:     tags,
+			})
+		}
+		b, err := json.MarshalIndent(struct {
+			Name    string       `json:"name"`
+			Devices []jsonDevice `json:"devices"`
+		}{Name: lab.Name, Devices: devs}, "", "  ")
+		if err != nil {
+			return "", err
+		}
+		return string(b) + "\n", nil
 	default:
 		return "", errors.New("unsupported testbed format: " + format)
 	}

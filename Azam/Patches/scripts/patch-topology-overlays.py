@@ -432,8 +432,8 @@ def patch_frontend_enhancements(root="/", dry_run=False, check_mode=False):
             css_ver = _file_ver(css_file) if os.path.isfile(css_file) else enh_ver
 
             new_html = re.sub(
-                r'(lab-shell\.[A-Za-z0-9_-]+\.js)(?:\?v=[^"\'\s<>]+)?',
-                lambda m: f"{m.group(1)}?v={ls_vers.get(m.group(1), enh_ver)}",
+                r'(src=["\']/themes/[^/"\'\s>]+/islands/js/)(lab-shell\.[A-Za-z0-9_-]+\.js)(?:\?v=[^"\'\s<>]+)?',
+                lambda m: f"{m.group(1)}{m.group(2)}?v={ls_vers.get(m.group(2), enh_ver)}",
                 html,
             )
             new_html = re.sub(

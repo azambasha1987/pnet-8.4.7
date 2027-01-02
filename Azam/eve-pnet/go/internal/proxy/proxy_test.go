@@ -2,11 +2,14 @@ package proxy
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -620,6 +623,107 @@ func TestProxyMCPMergeWithUpstream5701(t *testing.T) {
 	prx.ServeHTTP(fbCallRec, fbCall)
 	if fbCallRec.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502 when upstream down for native call, got %d", fbCallRec.Code)
+	}
+}
+
+func TestProxyMCPPATv2BridgeAndReadOnlyWirelessFilter(t *testing.T) {
+	dir := t.TempDir()
+	ps, err := pat.NewStore(dir)
+	if err != nil {
+		t.Fatalf("pat.NewStore: %v", err)
+	}
+	_, patMCP, err := ps.Create("admin", "0", 0, true, pat.CreateRequest{Name: "agent", Preset: "mcp-agent", ExpiresDays: 1})
+	if err != nil {
+		t.Fatalf("Create mcp-agent PAT: %v", err)
+	}
+	_, patRO, err := ps.Create("bob", "1", 2, false, pat.CreateRequest{Name: "ro", Preset: "read-only", ExpiresDays: 1})
+	if err != nil {
+		t.Fatalf("Create read-only PAT: %v", err)
+	}
+	roRaw := "native-ro-tok"
+	roSum := sha256.Sum256([]byte(roRaw))
+	cfgPath := filepath.Join(dir, "ai-config.json")
+	cfgBody := `{"mcp":{"bridge_secret":"sec-123","tokens":[{"hash":"` + hex.EncodeToString(roSum[:]) + `","pod":2,"level":"read"}]}}`
+	if err := os.WriteFile(cfgPath, []byte(cfgBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var gotSecret, gotPod, gotLevel, gotAuth string
+	mcpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotSecret = r.Header.Get("X-PNET-MCP-Bridge-Secret")
+		gotPod = r.Header.Get("X-PNET-MCP-Pod")
+		gotLevel = r.Header.Get("X-PNET-MCP-Level")
+		gotAuth = r.Header.Get("Authorization")
+		if gotSecret != "sec-123" && gotAuth != "Bearer "+roRaw {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"console_send","description":"native"}]}}`))
+	}))
+	defer mcpSrv.Close()
+	webd := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "not found", http.StatusNotFound)
+	}))
+	defer webd.Close()
+
+	prx, err := New(webd.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prx.PATs = ps
+	prx.Wireless = wirelessctl.NewStore(t.TempDir(), snoop.NewStore())
+	prx.mcpConfigPath = cfgPath
+	if err := prx.SetMCPUpstream(mcpSrv.URL); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Spoofed client bridge headers must be stripped on unauthenticated request.
+	spoof := httptest.NewRequest(http.MethodPost, "https://localhost/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`))
+	spoof.Header.Set("X-PNET-MCP-Bridge-Secret", "sec-123")
+	spoof.Header.Set("X-PNET-MCP-Pod", "0")
+	spoof.Header.Set("X-PNET-MCP-Level", "console")
+	spoofRec := httptest.NewRecorder()
+	prx.ServeHTTP(spoofRec, spoof)
+	if spoofRec.Code != http.StatusUnauthorized || gotSecret != "" {
+		t.Fatalf("expected spoofed bridge headers stripped & 401, got code=%d secret=%q", spoofRec.Code, gotSecret)
+	}
+
+	// 2. PAT v2 mcp-agent gets bridge auth headers (level=console) and all 11 wireless tools.
+	req := httptest.NewRequest(http.MethodPost, "https://localhost/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`))
+	req.Header.Set("Authorization", "Bearer "+patMCP)
+	rec := httptest.NewRecorder()
+	prx.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || gotSecret != "sec-123" || gotPod != "0" || gotLevel != "console" || gotAuth != "" {
+		t.Fatalf("PAT bridge failed: code=%d sec=%q pod=%q lv=%q auth=%q body=%s", rec.Code, gotSecret, gotPod, gotLevel, gotAuth, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "wireless_set_model") || !strings.Contains(rec.Body.String(), "wireless_get_model") {
+		t.Fatalf("expected full wireless tools for mcp-agent, got %s", rec.Body.String())
+	}
+
+	// 3. PAT v2 read-only cannot invoke mutating wireless_set_model (403).
+	roMut := httptest.NewRequest(http.MethodPost, "https://localhost/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"wireless_set_model","arguments":{"session_id":"1","model":{}}}}`))
+	roMut.Header.Set("Authorization", "Bearer "+patRO)
+	roMutRec := httptest.NewRecorder()
+	prx.ServeHTTP(roMutRec, roMut)
+	if roMutRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for read-only PAT calling wireless_set_model, got %d %s", roMutRec.Code, roMutRec.Body.String())
+	}
+
+	// 4. Native read-level token sees only the 5 read-only wireless tools & gets 403 on wireless_set_model.
+	natList := httptest.NewRequest(http.MethodPost, "https://localhost/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}}`))
+	natList.Header.Set("Authorization", "Bearer "+roRaw)
+	natListRec := httptest.NewRecorder()
+	prx.ServeHTTP(natListRec, natList)
+	if natListRec.Code != http.StatusOK || !strings.Contains(natListRec.Body.String(), "wireless_get_model") || strings.Contains(natListRec.Body.String(), "wireless_set_model") {
+		t.Fatalf("expected only read-only wireless tools for native read token, got %d %s", natListRec.Code, natListRec.Body.String())
+	}
+	natMut := httptest.NewRequest(http.MethodPost, "https://localhost/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"wireless_set_model","arguments":{"session_id":"1","model":{}}}}`))
+	natMut.Header.Set("Authorization", "Bearer "+roRaw)
+	natMutRec := httptest.NewRecorder()
+	prx.ServeHTTP(natMutRec, natMut)
+	if natMutRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for native read token calling wireless_set_model, got %d %s", natMutRec.Code, natMutRec.Body.String())
 	}
 }
 

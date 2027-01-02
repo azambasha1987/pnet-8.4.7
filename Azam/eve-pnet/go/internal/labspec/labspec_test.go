@@ -75,4 +75,8 @@ func TestRoundTripAndKSMSizer(t *testing.T) {
 	if err != nil || !strings.Contains(tb, "10.0.0.1") {
 		t.Fatalf("testbed failed: %v %q", err, tb)
 	}
+	tbJSON, err := GenerateTestbed(lab, "json", map[string]string{"1": "10.0.0.1"})
+	if err != nil || !strings.Contains(tbJSON, `"mgmt_ip": "10.0.0.1"`) || !strings.Contains(tbJSON, `"devices": [`) {
+		t.Fatalf("json testbed failed: %v %q", err, tbJSON)
+	}
 }
