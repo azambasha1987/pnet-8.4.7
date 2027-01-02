@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -216,5 +218,48 @@ func TestIdempotencyCacheBoundedAndEvictsExpired(t *testing.T) {
 	}
 	if size > maxIdempEntries {
 		t.Fatalf("idempotency cache exceeded cap: got %d > %d", size, maxIdempEntries)
+	}
+}
+
+func TestResolveLinkIfaceFromBridgeSysfs(t *testing.T) {
+	orig := sysClassNetDir
+	defer func() { sysClassNetDir = orig }()
+	tmp := t.TempDir()
+	sysClassNetDir = tmp
+
+	// Missing bridge falls back to legacy vunl<sid>_<lid>
+	if got := resolveLinkIface("1", "2"); got != "vunl1_2" {
+		t.Fatalf("fallback got %q, want vunl1_2", got)
+	}
+
+	// Populated bridge resolves first sorted vunl<node>_<if> TAP (ignoring non-vunl / invalid names)
+	brif := filepath.Join(tmp, "vnet1_1", "brif")
+	if err := os.MkdirAll(brif, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"eth9", "vunl2_0", "vunl1_0"} {
+		if err := os.WriteFile(filepath.Join(brif, n), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := resolveLinkIface("1", "1"); got != "vunl1_0" {
+		t.Fatalf("bridge resolve got %q, want vunl1_0", got)
+	}
+
+	// Direct valid vunl<node>_<if> lid resolves directly when present in sysfs
+	if err := os.WriteFile(filepath.Join(tmp, "vunl3_16"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolveLinkIface("1", "vunl3_16"); got != "vunl3_16" {
+		t.Fatalf("direct TAP got %q, want vunl3_16", got)
+	}
+
+	// P2P lab XML lookup (handles both direct ifID and swapped IOL slot*16+port)
+	if err := os.WriteFile(filepath.Join(tmp, "vunl7_16"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	unl := []byte(`<lab><topology><nodes><node id="2" type="iol"><interface id="1" network_id="9"/></node></nodes></topology></lab>`)
+	if got := resolveIfaceFromUNL(unl, "9", map[string]string{"2": "7"}); got != "vunl7_16" {
+		t.Fatalf("P2P IOL swapped TAP got %q, want vunl7_16", got)
 	}
 }

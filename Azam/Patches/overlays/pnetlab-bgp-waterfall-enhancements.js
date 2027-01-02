@@ -207,11 +207,16 @@
     }
   }
 
+  function findNativeSearchInput(modal) {
+    return modal.querySelector('.bw-body input:not(.bw-enh-q):not([type="checkbox"]):not([type="radio"])');
+  }
+
   function applyPickerFilter(modal) {
     var list = modal.querySelector('.bw-list');
     if (!list) return;
     var rows = Array.from(list.querySelectorAll('.bw-prefix-row'));
-    var q = activeQuery.trim().toLowerCase();
+    var nativeIn = findNativeSearchInput(modal);
+    var q = (nativeIn ? (nativeIn.value || activeQuery) : activeQuery).trim().toLowerCase();
     var shown = 0;
     rows.forEach(function (row) {
       var pref = (row.querySelector('.bw-c-prefix') && row.querySelector('.bw-c-prefix').textContent || '').trim().toLowerCase();
@@ -239,25 +244,21 @@
     var body = modal.querySelector('.bw-body');
     var list = modal.querySelector('.bw-list');
     if (!body || !list) return;
+    var nativeIn = findNativeSearchInput(modal);
+    if (nativeIn && nativeIn.dataset.bwEnhLinked !== '1') {
+      nativeIn.dataset.bwEnhLinked = '1';
+      nativeIn.addEventListener('input', function () {
+        activeQuery = nativeIn.value || '';
+        applyPickerFilter(modal);
+      });
+    }
     var bar = body.querySelector('.bw-enh-toolbar');
     if (!bar) {
       bar = document.createElement('div');
       bar.className = 'bw-enh-toolbar';
 
-      var qrow = document.createElement('div');
-      qrow.className = 'bw-enh-qrow';
-      var qIn = document.createElement('input');
-      qIn.type = 'search';
-      qIn.className = 'bw-enh-q';
-      qIn.placeholder = 'Filter prefix or next-hop (e.g. 10.0. or 2001:db8)...';
-      qIn.value = activeQuery;
-      qIn.oninput = function () {
-        activeQuery = qIn.value || '';
-        applyPickerFilter(modal);
-      };
       var qCnt = document.createElement('span');
       qCnt.className = 'bw-enh-qcnt';
-      qrow.append(qIn, qCnt);
 
       var chips = document.createElement('div');
       chips.className = 'bw-enh-chips';
@@ -275,8 +276,40 @@
         chips.appendChild(b);
       });
 
-      bar.append(qrow, chips);
+      if (nativeIn) {
+        chips.style.alignItems = 'center';
+        qCnt.style.marginLeft = 'auto';
+        chips.appendChild(qCnt);
+        bar.appendChild(chips);
+      } else {
+        var qrow = document.createElement('div');
+        qrow.className = 'bw-enh-qrow';
+        var qIn = document.createElement('input');
+        qIn.type = 'search';
+        qIn.className = 'bw-enh-q';
+        qIn.placeholder = 'Filter prefix or next-hop (e.g. 10.0. or 2001:db8)...';
+        qIn.value = activeQuery;
+        qIn.oninput = function () {
+          activeQuery = qIn.value || '';
+          applyPickerFilter(modal);
+        };
+        qrow.append(qIn, qCnt);
+        bar.append(qrow, chips);
+      }
       body.insertBefore(bar, list);
+    } else if (nativeIn) {
+      // If native search input mounted after toolbar, deduplicate the overlay input cleanly.
+      var dupRow = bar.querySelector('.bw-enh-qrow');
+      var chipsEl = bar.querySelector('.bw-enh-chips');
+      var existingCnt = bar.querySelector('.bw-enh-qcnt');
+      if (dupRow) {
+        if (existingCnt && chipsEl && !chipsEl.contains(existingCnt)) {
+          existingCnt.style.marginLeft = 'auto';
+          chipsEl.style.alignItems = 'center';
+          chipsEl.appendChild(existingCnt);
+        }
+        dupRow.remove();
+      }
     }
     applyPickerFilter(modal);
   }

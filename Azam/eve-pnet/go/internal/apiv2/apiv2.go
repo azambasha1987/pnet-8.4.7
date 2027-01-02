@@ -5,13 +5,16 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"io/fs"
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,6 +34,142 @@ import (
 	"eve-pnet/internal/staging"
 	"eve-pnet/internal/wirelessctl"
 )
+
+// sysClassNetDir, pnetDBPath, and labsRootDir are overridable in unit tests.
+var (
+	sysClassNetDir = "/sys/class/net"
+	pnetDBPath     = "/var/lib/pnetlab/db/pnetlab.db"
+	labsRootDir    = "/opt/unetlab/labs"
+)
+
+type unlLabXML struct {
+	Topology struct {
+		Nodes []struct {
+			ID         string `xml:"id,attr"`
+			Type       string `xml:"type,attr"`
+			Interfaces []struct {
+				ID        string `xml:"id,attr"`
+				NetworkID string `xml:"network_id,attr"`
+			} `xml:"interface"`
+		} `xml:"nodes>node"`
+	} `xml:"topology"`
+}
+
+func tapExists(name string) bool {
+	if netem.ValidateIface(name) != nil {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(sysClassNetDir, name))
+	return err == nil
+}
+
+// resolveIfaceFromUNL finds the first live TAP attached to network_id=lid using parsed lab XML + node_session_id map.
+func resolveIfaceFromUNL(xmlData []byte, lid string, nodeSessionIDs map[string]string) string {
+	var doc unlLabXML
+	if err := xml.Unmarshal(xmlData, &doc); err != nil {
+		return ""
+	}
+	var cands []string
+	for _, n := range doc.Topology.Nodes {
+		nsID := nodeSessionIDs[n.ID]
+		if nsID == "" {
+			continue
+		}
+		for _, ifc := range n.Interfaces {
+			if ifc.NetworkID != lid {
+				continue
+			}
+			cands = append(cands, "vunl"+nsID+"_"+ifc.ID)
+			if strings.EqualFold(n.Type, "iol") {
+				if idNum, err := strconv.Atoi(ifc.ID); err == nil && idNum >= 0 && idNum < 256 {
+					swapped := (idNum%16)*16 + (idNum / 16)
+					if swapped != idNum {
+						cands = append(cands, "vunl"+nsID+"_"+strconv.Itoa(swapped))
+					}
+				}
+			}
+		}
+	}
+	sort.Strings(cands)
+	for _, c := range cands {
+		if tapExists(c) {
+			return c
+		}
+	}
+	return ""
+}
+
+func resolveP2PFromDB(sid, lid string) string {
+	sidNum, err := strconv.Atoi(sid)
+	if err != nil || sidNum <= 0 {
+		return ""
+	}
+	if _, err := os.Stat(pnetDBPath); err != nil {
+		return ""
+	}
+	q := fmt.Sprintf("SELECT lab_session_path FROM lab_sessions WHERE lab_session_id=%d LIMIT 1;", sidNum)
+	out, err := exec.Command("sqlite3", "-readonly", pnetDBPath, q).Output()
+	if err != nil {
+		return ""
+	}
+	labRel := strings.TrimSpace(string(out))
+	if labRel == "" {
+		return ""
+	}
+	labPath, err := common.SafeJoin(labsRootDir, strings.TrimPrefix(labRel, "/"))
+	if err != nil {
+		return ""
+	}
+	xmlData, err := os.ReadFile(labPath)
+	if err != nil {
+		return ""
+	}
+	nq := fmt.Sprintf("SELECT node_session_nid, node_session_id FROM node_sessions WHERE node_session_lab=%d;", sidNum)
+	nout, err := exec.Command("sqlite3", "-readonly", pnetDBPath, nq).Output()
+	if err != nil {
+		return ""
+	}
+	nsMap := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(string(nout)), "\n") {
+		parts := strings.SplitN(strings.TrimSpace(line), "|", 2)
+		if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
+			nsMap[parts[0]] = parts[1]
+		}
+	}
+	if len(nsMap) == 0 {
+		return ""
+	}
+	return resolveIfaceFromUNL(xmlData, lid, nsMap)
+}
+
+// resolveLinkIface finds a live lab TAP (vunl<node_session>_<if>) for (sid, lid):
+//  1. direct valid vunl* lid in sysfs
+//  2. bridge sysfs /sys/class/net/vnet<sid>_<lid>/brif/vunl* (3+ node bridges)
+//  3. read-only SQLite + .unl XML lookup (P2P tc-mirred links in pnetlab-go 8.4.7)
+//  4. legacy fallback vunl<sid>_<lid>
+func resolveLinkIface(sid, lid string) string {
+	if strings.HasPrefix(lid, "vunl") && tapExists(lid) {
+		return lid
+	}
+	brifDir := filepath.Join(sysClassNetDir, "vnet"+sid+"_"+lid, "brif")
+	if entries, err := os.ReadDir(brifDir); err == nil {
+		var taps []string
+		for _, e := range entries {
+			name := e.Name()
+			if strings.HasPrefix(name, "vunl") && netem.ValidateIface(name) == nil {
+				taps = append(taps, name)
+			}
+		}
+		if len(taps) > 0 {
+			sort.Strings(taps)
+			return taps[0]
+		}
+	}
+	if tap := resolveP2PFromDB(sid, lid); tap != "" {
+		return tap
+	}
+	return "vunl" + sid + "_" + lid
+}
 
 // RouteDef is the single source of truth feeding both the HTTP mux and OpenAPI 3.1 spec (CI drift gate!).
 type RouteDef struct {
@@ -708,6 +847,9 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				writeRFCError(w, reqID, 400, "bad_request", "invalid JSON", err.Error())
 				return
 			}
+			if c.Iface == "" {
+				c.Iface = resolveLinkIface(segs[1], segs[3])
+			}
 			if err := s.NetEm.Set(segs[1], segs[3], c); err != nil {
 				writeRFCError(w, reqID, 400, "invalid_condition", err.Error(), "")
 				return
@@ -743,7 +885,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			_ = common.DecodeJSONBody(w, r, &req)
 			if req.Iface == "" {
-				req.Iface = "vunl" + segs[1] + "_" + segs[3]
+				req.Iface = resolveLinkIface(segs[1], segs[3])
 			}
 			capSess, err := s.PCAP.Start(segs[1], segs[3], req.Iface, req.BPF, req.MaxPackets, req.MaxTimeS)
 			if err != nil {

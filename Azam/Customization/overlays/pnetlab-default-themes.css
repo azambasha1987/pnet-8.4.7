@@ -627,7 +627,19 @@ html:not([data-azam-skin]) body:not(.azam-default-login) #loading-lab .progress-
 }
 
 html:not([data-azam-skin]) #lab-sidebar {
-  background: var(--pnq-surface, var(--pnq-bg, #1c2420)) !important;
+  background: var(--pnq-primary, var(--pnq-surface, var(--pnq-bg, #1c2420))) !important;
+  border-right: 1px solid var(--pnq-border, rgba(255, 255, 255, 0.14)) !important;
+  color: var(--pnq-on-primary, var(--pnq-text, #e8f0ec)) !important;
+}
+html:not([data-azam-skin])[data-theme-profile] #lab-sidebar :is(a, button, span, i, label, li, .pnq-ls-caret, .pnq-lt-caret) {
+  color: var(--pnq-on-primary, var(--pnq-text)) !important;
+}
+html:not([data-azam-skin])[data-theme-profile] #lab-sidebar :is(a, button):hover {
+  background: var(--pnq-primary-hover, var(--pnq-hover-bg)) !important;
+}
+html:not([data-azam-skin])[data-theme-profile] :is(.pnq-minimap-panel, .svelte-flow__minimap) {
+  background: var(--pnq-surface) !important;
+  border-color: var(--pnq-border-strong) !important;
 }
 
 /* #6a: Lift bottom hint pill above #pnq-wifi-legend on built-in themes too */
